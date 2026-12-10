@@ -28,6 +28,15 @@
 | `GameCards/` | 成品卡带：《霓虹避弹》及扩展包 |
 | `build/` | 发布流水线脚本（出卡带、打安装包、核对、生成说明） |
 
+### 相关仓库
+
+| 仓库 | 说明 |
+| --- | --- |
+| [VNESR_HTML](https://github.com/GhostFox9102/VNESR_HTML) | 纯网页端播放器：剥离了本仓库开发工作台的全部开发/调试功能（MCP、工作台、HexGenEditor），只留「插卡即玩」，已部署到 [vnesr.ghostfoxdev.top](https://vnesr.ghostfoxdev.top/)，内置《霓虹避弹》可直接试玩 |
+| [VNESR_Cards_Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection) | 卡带合集：收录社区创作者的卡带（源码 + 打包产物），Fork + Pull Request 收录 |
+
+同一张 `.card` 卡带在桌面端（VNESR_PC）和网页端（VNESR_HTML）之间通用，无需修改。
+
 ### 功能一览
 
 - **卡带运行时**：WebGL2 2D 自动合批与轻量 3D 通道（`CardSDK.gfx3d`）、Rapier2D 物理、Web Audio 合成器与 Chiptune 音序器、确定性随机数、跨端存档、只读虚拟文件系统。
@@ -38,6 +47,10 @@
 - **示范卡带**：《霓虹避弹（Neon Dodge）》，带 CRT 扫描线滤镜、程序化合成音效和本地最高分存档；扩展包《异变飞弹》解锁反弹飞弹和分裂飞弹。
 
 ### 直接游玩
+
+不想安装任何东西的话，浏览器直接打开网页版播放器 [vnesr.ghostfoxdev.top](https://vnesr.ghostfoxdev.top/)（[VNESR_HTML](https://github.com/GhostFox9102/VNESR_HTML)；另有 [pages.dev](https://vnesr-html.pages.dev/) 和 [GitHub Pages](https://ghostfox9102.github.io/VNESR_HTML/) 镜像）：内置的《霓虹避弹》可以立即试玩，也支持把 `.card` / `.extracard` 拖进窗口或点「插入卡带」选择文件，键盘、手柄、触屏虚拟手柄都能用，存档和桌面端一样按卡带隔离。
+
+桌面版：
 
 1. 到 [Releases](https://github.com/GhostFox9102/VNES_CP/releases) 下载 `VNESR_PC_Alpha-<版本号>.zip`。
 2. 解压后运行安装程序。安装包没有数字签名，Windows 可能提示「已保护你的电脑」，点「更多信息」→「仍要运行」。默认装到 `C:\Program Files\VNESR_PC`，会弹一次管理员确认。
@@ -177,6 +190,15 @@ The spirit of the project is **neo-retroism × ludic essentialism** (Just For Fu
 | `GameCards/` | Finished cards: Neon Dodge and its expansion pack |
 | `build/` | The release pipeline (build cards, package the installer, verify, write the notes) |
 
+### Related repositories
+
+| Repository | What it is |
+| --- | --- |
+| [VNESR_HTML](https://github.com/GhostFox9102/VNESR_HTML) | The player-only web app: all development and debugging features of this repository's workbench (MCP, workbench, HexGenEditor) are stripped out, leaving "insert card and play". Deployed at [vnesr.ghostfoxdev.top](https://vnesr.ghostfoxdev.top/) with the demo card built in |
+| [VNESR_Cards_Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection) | The card collection: cards by community creators (source and packed output), accepted by fork + pull request |
+
+The same `.card` file runs unmodified on the desktop runner (VNESR_PC) and in the web player (VNESR_HTML).
+
 ### Features
 
 - **Cartridge runtime**: WebGL2 2D auto-batching with a lightweight 3D channel (`CardSDK.gfx3d`), Rapier2D physics, a Web Audio synthesizer and chiptune sequencer, deterministic RNG, cross-platform saves, and a read-only virtual file system.
@@ -187,6 +209,10 @@ The spirit of the project is **neo-retroism × ludic essentialism** (Just For Fu
 - **Demo card**: *Neon Dodge*, with a CRT scanline filter, procedurally synthesized sound and a local high score; the *Missiles* expansion adds bouncing and splitting missiles.
 
 ### Play it
+
+If you would rather not install anything, open the web player at [vnesr.ghostfoxdev.top](https://vnesr.ghostfoxdev.top/) ([VNESR_HTML](https://github.com/GhostFox9102/VNESR_HTML); mirrors on [pages.dev](https://vnesr-html.pages.dev/) and [GitHub Pages](https://ghostfox9102.github.io/VNESR_HTML/)): the built-in Neon Dodge demo runs immediately, and you can drag your own `.card` / `.extracard` files into the window or pick them via the insert button. Keyboard, gamepad and touch controls all work, and saves are isolated per card just like on the desktop.
+
+Desktop version:
 
 1. Download `VNESR_PC_Alpha-<version>.zip` from [Releases](https://github.com/GhostFox9102/VNES_CP/releases).
 2. Unzip it and run the installer. The installer is not digitally signed, so Windows may show “Windows protected your PC” — click **More info → Run anyway**. The default location is `C:\Program Files\VNESR_PC`, which triggers one administrator prompt.
