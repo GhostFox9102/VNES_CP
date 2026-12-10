@@ -44,6 +44,8 @@
 3. 打开 VNESR_PC，点顶部「插入 .card」，同时选中 `neondodge.card` 和 `neondodge_dlc_missiles.extracard`。画面左上角出现「DLC: 反弹 & 分裂飞弹已激活」说明扩展包生效；只插 `neondodge.card` 就是原版。
 4. 按键可以在顶部「按键映射」里查看和修改。
 
+更多卡带收录在卡带合集仓库 [VNESR Cards Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection)：从那里下载其他创作者发布的 `.card` / `.extracard`，用同样的方式插入即可游玩。
+
 ### 从源码运行
 
 环境要求：Windows 10 / 11（64 位）；Node.js 22 LTS 或更新版本（0.2.0 是在 22.19.0 上验证的）。下面的命令在仓库根目录执行，任何 shell 都可以。
@@ -102,6 +104,8 @@ node build/package_release.mjs                                   # 出卡带 →
 | 让 AI Agent 直接操作工作台 | [VNESR_MCP_SKILL.md](VNESR_PC/VNESR_MCP_SKILL.md)：MCP 接入方式和 8 个工具 |
 
 一张卡带就是一个目录：`manifest.json`（元数据，`author` 和 `version` 必填）、`game.ts`（入口）、可选的 `assets/`。打包用 `node OrigionalGameCards/tools/vnes-pack.mjs <卡带源码目录> [输出路径]`，加 `--password <密码>` 可以加密。更多资料见下面的文档表。
+
+做好的卡带欢迎收录进合集仓库 [VNESR Cards Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection)：Fork 之后新建一个 `<你的卡带>/` 目录，放入 `sourcecode/`（源码）和 `output/`（打包产物），在它的收录表里登记一行，再提交 Pull Request。
 
 ### 文档
 
@@ -189,6 +193,8 @@ The spirit of the project is **neo-retroism × ludic essentialism** (Just For Fu
 3. Start VNESR_PC, click **插入 .card** (Insert .card) in the top bar and select both `neondodge.card` and `neondodge_dlc_missiles.extracard`. The green line “DLC: 反弹 & 分裂飞弹已激活” in the top-left corner of the screen means the expansion is active; insert `neondodge.card` alone for the original game.
 4. Controls can be reviewed and remapped under **按键映射** (Key mapping) in the top bar.
 
+More cards are collected in the companion repository [VNESR Cards Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection): download `.card` / `.extracard` files made by other creators there and insert them the same way.
+
 ### Run from source
 
 Requirements: Windows 10 / 11 (64-bit); Node.js 22 LTS or newer (0.2.0 was verified on 22.19.0). Run the commands below from the repository root; they work in any shell.
@@ -247,6 +253,8 @@ node build/package_release.mjs                                   # Cards → ins
 | Wiring an AI agent to the workbench | [VNESR_MCP_SKILL.md](VNESR_PC/VNESR_MCP_SKILL.md): how to connect over MCP and the 8 tools |
 
 A card is a directory: `manifest.json` (metadata; `author` and `version` are required), `game.ts` (the entry point) and an optional `assets/` folder. Pack it with `node OrigionalGameCards/tools/vnes-pack.mjs <card source directory> [output path]`; add `--password <password>` to encrypt it. The table below lists the rest of the documentation.
+
+Finished cards are welcome in the collection repository [VNESR Cards Collection](https://github.com/GhostFox9102/VNESR_Cards_Collection): fork it, add a `<your-card>/` directory with `sourcecode/` and `output/`, register a row in its index table, and open a pull request.
 
 ### Documentation
 
