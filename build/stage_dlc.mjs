@@ -6,9 +6,11 @@
 // 用法：node stage_dlc.mjs <输出目录>
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-const ROOT = 'E:/VNES_CP';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
 const NEON = ROOT + '/GameCards/NeonDodge';
 const CARD = NEON + '/neondodge.card';
 const require = createRequire(ROOT + '/OrigionalGameCards/package.json');

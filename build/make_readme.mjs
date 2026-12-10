@@ -5,9 +5,11 @@
 // 用法：node make_readme.mjs <安装包路径> <卡带暂存目录（build_cards.mjs 的输出目录）>
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 
-const ROOT = 'E:/VNES_CP';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
 const pkg = JSON.parse(fs.readFileSync(ROOT + '/VNESR_PC/package.json', 'utf8'));
 const RELEASE_VERSION = pkg.version.split('-')[0];
 const RELEASE_DIR = ROOT + `/Output/VNESR_PC_Alpha-${RELEASE_VERSION}`;

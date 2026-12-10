@@ -3857,7 +3857,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## 4. Build-time tools / 构建工具（不随程序分发）
 
-Only the tools written directly in the projects' `devDependencies` are listed here. They are used to build VNESR and are not distributed with it; their own transitive dependencies are not listed. Electron, although a devDependency, is distributed as the runtime and is covered in section 2.
+Only the tools written directly in the projects' `devDependencies` are listed here, with versions recorded in each project’s `package-lock.json`. They are used to build VNESR and are not distributed with it; their own transitive dependencies are not listed. Electron, although a devDependency, is distributed as the runtime and is covered in section 2.
 
 | Package | Version | License | Used by |
 | --- | --- | --- | --- |

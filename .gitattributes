@@ -1,5 +1,5 @@
-# 仓库里统一存 LF，检出时按各人平台的设置转换（Windows 上默认 CRLF）
-* text=auto
+# 仓库和工作区一律用 LF，各人 git 的 autocrlf 设置不参与转换（带 shebang 的脚本换行符也不能变）
+* text=auto eol=lf
 
 # 卡带（.card / .extracard）是 zip 容器，必须按二进制处理，其余是图片、字体、压缩包
 *.card        binary

@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const [dlcSrc, outDir] = process.argv.slice(2);
@@ -13,8 +14,10 @@ if (!dlcSrc || !outDir) {
   console.error('用法：node build_cards.mjs <扩展包源目录> <Output 目录>');
   process.exit(2);
 }
-const OG = 'E:/VNES_CP/OrigionalGameCards';
-const CARD_SRC = 'E:/VNES_CP/GameCards/NeonDodge/neondodge.card';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
+const OG = path.join(ROOT, 'OrigionalGameCards');
+const CARD_SRC = path.join(ROOT, 'GameCards', 'NeonDodge', 'neondodge.card');
 fs.mkdirSync(outDir, { recursive: true });
 
 const sha256 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');

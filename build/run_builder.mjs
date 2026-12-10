@@ -16,12 +16,13 @@
 //                    用来在不弹 UAC 的前提下实测安装、卸载流程；其余设置相同。正式发布不用它。
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import util from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-const ROOT = 'E:/VNES_CP';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
 const PC = ROOT + '/VNESR_PC';
 const DOCS = ROOT + '/OrigionalGameCards/docs';
 const [outDir, cacheDir, logFile, ...flags] = process.argv.slice(2);
@@ -118,10 +119,10 @@ fs.mkdirSync(tmpDir, { recursive: true });
 Object.assign(process.env, {
   // 工具链缓存放在工作区内，便于核对与清理
   ELECTRON_BUILDER_CACHE: cacheDir,
-  // NSIS / winCodeSign 等工具包默认从 GitHub 下载，这里改走镜像
-  ELECTRON_BUILDER_BINARIES_MIRROR: 'https://npmmirror.com/mirrors/electron-builder-binaries/',
+  // NSIS / winCodeSign 等工具包默认从 GitHub 下载，这里改走镜像（环境里已经设了的就用环境里的）
+  ELECTRON_BUILDER_BINARIES_MIRROR: process.env.ELECTRON_BUILDER_BINARIES_MIRROR || 'https://npmmirror.com/mirrors/electron-builder-binaries/',
   // 万一还有 Electron 下载，也走镜像而不是卡在 GitHub
-  ELECTRON_MIRROR: 'https://npmmirror.com/mirrors/electron/',
+  ELECTRON_MIRROR: process.env.ELECTRON_MIRROR || 'https://npmmirror.com/mirrors/electron/',
   // 不做代码签名，也不要去探测签名证书
   CSC_IDENTITY_AUTO_DISCOVERY: 'false',
   TEMP: tmpDir,

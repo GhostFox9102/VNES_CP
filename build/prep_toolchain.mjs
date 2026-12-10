@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const cacheDir = process.argv[2];
@@ -17,11 +18,15 @@ if (!cacheDir) {
   console.error('用法：node prep_toolchain.mjs <缓存目录>');
   process.exit(2);
 }
-const SEVEN_ZA = 'E:/VNES_CP/VNESR_PC/node_modules/7zip-bin/win/x64/7za.exe';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
+const SEVEN_ZA = path.join(ROOT, 'VNESR_PC', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
 const REPO = 'electron-userland/electron-builder-binaries';
+// GitHub 这一侧默认经 ghfast.top 中转；能直连 GitHub 的环境设环境变量 VNES_GITHUB_BASE=https://github.com
+const GITHUB_BASE = process.env.VNES_GITHUB_BASE || 'https://ghfast.top/https://github.com';
 const SOURCES = {
   npmmirror: (dirName, fileName) => `https://npmmirror.com/mirrors/electron-builder-binaries/${dirName}/${fileName}`,
-  github: (dirName, fileName) => `https://ghfast.top/https://github.com/${REPO}/releases/download/${dirName}/${fileName}`,
+  github: (dirName, fileName) => `${GITHUB_BASE}/${REPO}/releases/download/${dirName}/${fileName}`,
 };
 // app-builder-lib 25.1.8 源码里写死的 sha512（winCodeSign 源码里没有给）
 const TOOLS = [

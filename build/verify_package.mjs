@@ -4,10 +4,12 @@
 // 用法：node verify_package.mjs <输出目录（里面有 win-unpacked/、安装包、nsis-scripts/）>
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-const ROOT = 'E:/VNES_CP';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
 const PC = ROOT + '/VNESR_PC';
 const DOCS = ROOT + '/OrigionalGameCards/docs';
 const HGE_DIST = ROOT + '/HexGenEditor/dist';
@@ -104,7 +106,7 @@ if (!fs.existsSync(installer)) {
   check('installer.productVersion', get('ProductVersion') === pkg.version, get('ProductVersion') + `（源码 ${pkg.version}）`);
   // 版本资源里的字符串字段就是源码的 version（0.2.0-alpha）；数值型的 X.X.X.X 在下面 nsis.version 里核对
   check('installer.fileVersion', get('FileVersion') === pkg.version, get('FileVersion'));
-  const man = spawnSync('python', ['-I', '-X', 'utf8', path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'exe_manifest.py'), installer], { encoding: 'utf8' });
+  const man = spawnSync('python', ['-I', '-X', 'utf8', path.join(HERE, 'exe_manifest.py'), installer], { encoding: 'utf8' });
   console.log('  ' + (man.stdout || man.stderr || '').trim().replace(/\n/g, '\n  '));
   check('installer.needsAdmin', /executionLevel=requireAdministrator/.test(man.stdout || ''), (man.stdout || man.stderr || '').trim());
 }
@@ -137,10 +139,10 @@ if (!fs.existsSync(nsi)) {
   const order = ['!insertmacro customWelcomePage', '!insertmacro MUI_PAGE_DIRECTORY', '!insertmacro MUI_PAGE_INSTFILES', '!insertmacro MUI_PAGE_FINISH'].map((n) => block.indexOf(n));
   const ordered = start >= 0 && order.every((i) => i >= 0) && order.every((v, k) => k === 0 || v > order[k - 1]);
   check('nsis.pageOrder', ordered, ['欢迎页', '选择安装位置页', '安装进度页', '完成页'].map((n, k) => `${n}@${order[k]}`).join(' → '));
-  const includePath = path.join(ROOT, '_scratch', 'build', 'installer.nsh');
+  const includePath = path.join(HERE, 'installer.nsh');
   const ours = fs.existsSync(includePath) ? fs.readFileSync(includePath, 'utf8') : '';
   const macroAt = ours.indexOf('!macro customWelcomePage');
-  check('nsis.welcomePageIsOurs', raw.includes(includePath.replace(/\//g, '\\')) && macroAt >= 0 && ours.slice(macroAt, ours.indexOf('!macroend', macroAt)).includes('!insertmacro MUI_PAGE_WELCOME'), '欢迎页来自 _scratch/build/installer.nsh');
+  check('nsis.welcomePageIsOurs', raw.includes(includePath.replace(/\//g, '\\')) && macroAt >= 0 && ours.slice(macroAt, ours.indexOf('!macroend', macroAt)).includes('!insertmacro MUI_PAGE_WELCOME'), '欢迎页来自 build/installer.nsh');
   check('nsis.adminLevel', new RegExp(`^\\s*RequestExecutionLevel ${perMachine ? 'admin' : 'user'}\\s*$`, 'm').test(text), perMachine ? '按整台机器安装：RequestExecutionLevel admin' : '按当前用户安装：RequestExecutionLevel user');
   check('nsis.assistedDirPage', text.includes('!ifdef allowToChangeInstallationDirectory') && defs.defines.allowToChangeInstallationDirectory === null && text.includes('StrCpy $0 "$PROGRAMFILES64"') && text.includes('!insertmacro MUI_PAGE_DIRECTORY'), '有「选择安装位置」页，默认位置取 $PROGRAMFILES64');
   console.log(`  定义：APP_FILENAME=${defs.defines.APP_FILENAME}  PRODUCT_NAME=${defs.defines.PRODUCT_NAME}  VERSION=${defs.defines.VERSION}  APP_GUID=${defs.defines.APP_GUID}  oneClick=${defs.defines.ONE_CLICK === undefined ? 'false' : 'true'}`);

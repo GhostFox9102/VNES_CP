@@ -2,6 +2,13 @@
   "name": "hexgen-editor",
   "private": true,
   "version": "2.0.0",
+  "license": "AGPL-3.0-only",
+  "author": "GhostFox9102",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GhostFox9102/VNES_CP.git",
+    "directory": "HexGenEditor"
+  },
   "type": "module",
   "description": "HexGenEditor: One-Core-Four-Pipelines Procedural World Generator (2D Top-Down BT, 3D Surface, Side-Scrolling Metroidvania, 3D Voxel Caves)",
   "scripts": {

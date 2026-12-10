@@ -1,6 +1,13 @@
 {
   "name": "vnes-cp",
   "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "author": "GhostFox9102",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GhostFox9102/VNES_CP.git",
+    "directory": "OrigionalGameCards"
+  },
   "description": "Virtual NES & Cards Project — 跨端虚拟红白机与 .card 游戏卡带运行时",
   "type": "module",
   "scripts": {

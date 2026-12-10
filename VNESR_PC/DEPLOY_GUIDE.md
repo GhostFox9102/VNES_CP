@@ -61,7 +61,7 @@ npm run build
 
 打包完成后，打开 VNES_CP/VNESR_PC/dist/ 目录，你会看到两个产物：
 
-VNESR_PC Setup 1.0.0.exe：标准 Windows 安装包。
+VNESR_PC Setup <版本号>.exe（例如 VNESR_PC Setup 0.2.0-alpha.exe）：标准 Windows 安装包。
 win-unpacked/VNESR_PC.exe：免安装绿色版，整个文件夹发给别人，双击 .exe 即可直接打开运行。
 
 打包态路径说明：通过 .exe 启动时，MCP 导出卡带默认保存到用户的 文档\VNES_CP\GameCards\ 目录，本地游戏存档保存在系统 AppData\Roaming\vnesr-pc\saves\。安装包会一并带上内嵌的 HGE 编辑器（打包配置把 HexGenEditor/dist 复制到安装目录的 resources/hge）；打包前要先按第三节第 3 步构建 HexGenEditor，没构建的话安装包照样能打出来，只是不含编辑器。

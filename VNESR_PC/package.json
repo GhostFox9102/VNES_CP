@@ -1,6 +1,13 @@
 {
   "name": "vnesr-pc",
   "version": "0.2.0-alpha",
+  "license": "AGPL-3.0-only",
+  "author": "GhostFox9102",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GhostFox9102/VNES_CP.git",
+    "directory": "VNESR_PC"
+  },
   "description": "Virtual NES Runner (Windows/PC) — 集卡带启动器、开发工作台与本地 MCP Server 于一体的桌面程序",
   "main": "dist-electron/main.js",
   "scripts": {

@@ -6,11 +6,12 @@
 //   --reuse-installer：工作目录里已经有打好的安装包和卡带暂存时，不再重新打包，只重做「核对打包产物」和归拢。
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-const ROOT = 'E:/VNES_CP';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..').replace(/\\/g, '/');
 const PC = ROOT + '/VNESR_PC';
 const CACHE = ROOT + '/_scratch/electron-builder-cache';
 const REUSE = process.argv.includes('--reuse-installer');

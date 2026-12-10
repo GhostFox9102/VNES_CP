@@ -3,10 +3,13 @@
 // 用法：node --experimental-strip-types verify_cards.mjs <Output 目录>
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// 被核对的加载器是项目自己的源码，位置按本脚本所在的 build/ 往上找
+const LOADER = pathToFileURL(path.join(HERE, '../OrigionalGameCards/src/vnes-loader.ts'));
 const outDir = process.argv[2];
-const { unpackCardFileAsync } = await import(pathToFileURL('E:/VNES_CP/OrigionalGameCards/src/vnes-loader.ts').href);
+const { unpackCardFileAsync } = await import(LOADER.href);
 const read = (name) => new Uint8Array(fs.readFileSync(path.join(outDir, name)));
 let ok = true;
 
@@ -46,7 +49,7 @@ try {
   rejected = String(e.message).slice(0, 80);
 }
 async function unpackExtraCardFor(cardManifest, bytes) {
-  const { unpackExtraCard } = await import(pathToFileURL('E:/VNES_CP/OrigionalGameCards/src/vnes-loader.ts').href);
+  const { unpackExtraCard } = await import(LOADER.href);
   return unpackExtraCard(bytes, cardManifest);
 }
 console.log(`不带 CID 的其他卡带插这个扩展包：${rejected ? '被拒绝（' + rejected + '…）' : '竟然通过了'}`);
