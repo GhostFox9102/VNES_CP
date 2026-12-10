@@ -1,0 +1,25 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+dist-electron/
+dist-renderer/
+
+# 发布产物和本地工作目录（安装包走 GitHub Releases）
+Output/
+release/
+*.blockmap
+
+# 本机的临时目录、缓存、测试证据
+_scratch/
+.video_agent/
+*.lnk
+
+# 日志、环境变量和系统文件
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+desktop.ini

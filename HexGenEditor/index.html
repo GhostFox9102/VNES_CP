@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>HexGenEditor // 一核四线泛用程序化生成器</title>
+</head>
+<body class="h-[100dvh] flex flex-col bg-[#0b0f17] text-slate-200 select-none">
+
+  <!-- Top Studio Header (Horizontal scrollable on ultra-narrow / short landscape screens) -->
+  <header id="topHeader" class="shrink-0 border-b border-slate-800/90 bg-[#0f1523]/95 px-2.5 sm:px-3 py-1.5 landscape-header-compact flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 z-30">
+    <!-- Brand, Drawer Toggle & Seed -->
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="drawerPaletteBtn" type="button" title="打开算子库"
+        class="lg:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs cursor-pointer">
+        <span>☰</span><span class="hidden sm:inline">算子</span>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-md bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow shrink-0">
+          HX
+        </div>
+        <div class="hidden sm:block">
+          <div class="text-sm font-semibold tracking-tight text-slate-100 leading-tight">HexGenEditor</div>
+          <div class="text-[10px] text-cyan-400/90 leading-tight">一核四线 · 通用生成工作台</div>
+        </div>
+      </div>
+
+      <div class="h-5 w-px bg-slate-800 hidden md:block"></div>
+
+      <!-- 4-Pipeline Selector (One Core, Four Pipelines) -->
+      <select id="pipelineSelect" title="切换生成管线" class="bg-slate-900 border border-indigo-500/50 rounded-md px-2 py-1 text-xs font-medium text-indigo-200 focus:outline-none cursor-pointer">
+        <option value="p1_2d">P1 · 2D俯视(BT版)</option>
+        <option value="p2_3d_surface">P2 · 3D地表(Dev)</option>
+        <option value="p3_side">P3 · 横版动作(Dev)</option>
+        <option value="p4_3d_voxel">P4 · 真3D体素(Dev)</option>
+      </select>
+
+      <!-- BT Player Mode Switcher (Hidden in Dev Tool Pipelines) -->
+      <div id="btModeWrap" class="flex items-center bg-slate-900 border border-slate-700/80 rounded-md p-0.5 text-[11px]">
+        <button id="modeFreeBtn" type="button" class="px-2 py-0.5 rounded bg-cyan-500/25 text-cyan-200 font-medium cursor-pointer transition">自由挑战</button>
+        <button id="modeLevelBtn" type="button" class="px-2 py-0.5 rounded text-slate-400 hover:text-slate-200 cursor-pointer transition">闯关模式</button>
+      </div>
+      <select id="levelSelect" class="hidden bg-slate-900 border border-amber-500/40 rounded-md px-2 py-1 text-xs text-amber-300 focus:outline-none cursor-pointer"></select>
+
+      <!-- Two-Part Seed Control: Arbitrary Input -> 64-bit Hex Hash -->
+      <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 rounded-md px-2 py-1">
+        <span class="text-[10px] sm:text-[11px] text-slate-400 font-medium">INPUT</span>
+        <input id="seedInput" type="text" maxlength="64" placeholder="输入任意字符/中文/Emoji..." value="今天也要摸鱼🐟"
+          class="bg-transparent text-xs text-slate-100 focus:outline-none w-28 sm:w-36 border-r border-slate-700/80 pr-1.5" />
+        <span class="text-[10px] text-slate-500 font-medium hidden md:inline">HEX</span>
+        <span id="hexHashDisplay" title="由 Input 字符串实时哈希解析出的 64-bit 十六进制种子"
+          class="text-[11px] font-mono-num text-amber-300 select-all">0x0000000000000000</span>
+        <button id="randomSeedBtn" type="button" title="随机生成搞怪口令或字符"
+          class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 border border-slate-700 transition cursor-pointer">
+          摇号
+        </button>
+      </div>
+
+      <!-- Resolution -->
+      <div class="flex items-center gap-1 bg-slate-900/90 border border-slate-700/80 rounded-md px-2 py-1">
+        <span class="text-[11px] text-slate-400 hidden sm:inline">分辨率</span>
+        <select id="resSelect" class="bg-transparent text-xs font-mono-num text-cyan-300 focus:outline-none cursor-pointer">
+          <option value="64" class="bg-slate-900">64×64</option>
+          <option value="128" selected class="bg-slate-900">128×128</option>
+          <option value="256" class="bg-slate-900">256×256</option>
+          <option value="512" class="bg-slate-900">512² (预览256)</option>
+          <option value="1024" class="bg-slate-900">1024² (预览256)</option>
+          <option value="2048" class="bg-slate-900">2048² (预览256)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Engineering Budget Metrics & Actions -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <!-- Compute Budget -->
+      <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 rounded-md px-2 py-1">
+        <div class="text-[11px] text-slate-400">算力</div>
+        <div class="w-12 sm:w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden hidden sm:block">
+          <div id="computeBar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 50%"></div>
+        </div>
+        <span id="computeText" class="text-xs font-mono-num font-semibold text-emerald-300">0 / 100</span>
+      </div>
+
+      <!-- Real Algorithm Byte Size -->
+      <div class="flex items-center gap-1 bg-slate-900/90 border border-slate-800 rounded-md px-2 py-1" title="算子去重代码体积 + 节点图序列化配方字节">
+        <span class="text-[11px] text-slate-400 hidden sm:inline">体积</span>
+        <span id="byteSizeText" class="text-xs font-mono-num font-semibold text-violet-300">0.00 KB</span>
+      </div>
+
+      <!-- Presets -->
+      <div id="freeScopeWrap" class="hidden items-center bg-slate-900 border border-slate-700/80 rounded-md p-0.5 text-[11px]">
+        <button id="scopeSingleBtn" type="button" class="px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-200 font-medium cursor-pointer transition">单区块</button>
+        <button id="scopeInfiniteBtn" type="button" class="px-2 py-0.5 rounded text-slate-400 hover:text-slate-200 cursor-pointer transition">无限大</button>
+      </div>
+
+      <select id="presetSelect" class="bg-slate-900 border border-slate-700/80 rounded-md px-2 py-1 text-xs text-slate-200 focus:outline-none cursor-pointer">
+        <option value="archipelago">预设：经典群岛 (V1)</option>
+        <option value="v2_erosion">预设：V2 侵蚀河谷与生态</option>
+        <option value="p3_metroidvania">预设：P3 横版动作 (银河城)</option>
+        <option value="p4_caves">预设：P4 真3D体素洞穴</option>
+        <option value="rift">预设：裂谷高原</option>
+        <option value="terrace">预设：阶梯梯田</option>
+        <option value="tutorial">引导：残缺连线</option>
+      </select>
+
+      <button id="guideToggleBtn" type="button"
+        class="text-xs px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 active:bg-amber-500/35 text-amber-300 border border-amber-500/40 transition cursor-pointer">
+        引导
+      </button>
+
+      <button id="evalBatchBtn" type="button"
+        class="text-xs px-2.5 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 active:bg-emerald-500/40 text-emerald-200 border border-emerald-500/40 font-medium transition cursor-pointer">
+        100种子跑分
+      </button>
+
+      <button id="qualityGateBtn" type="button" title="开发者质检：不合格结果自动舍弃并重摇种子"
+        class="hidden text-xs px-2.5 py-1 rounded-md bg-indigo-500/25 hover:bg-indigo-500/35 active:bg-indigo-500/45 text-indigo-200 border border-indigo-500/50 font-medium transition cursor-pointer">
+        🛡️ 质检生成
+      </button>
+
+      <button id="importBtn" type="button"
+        class="text-xs px-2.5 py-1 rounded-md bg-violet-500/20 hover:bg-violet-500/30 active:bg-violet-500/40 text-violet-200 border border-violet-500/40 font-medium transition cursor-pointer">
+        导入
+      </button>
+
+      <button id="exportBtn" type="button"
+        class="text-xs px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 active:bg-cyan-500/40 text-cyan-200 border border-cyan-500/40 font-medium transition cursor-pointer">
+        导出
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile / Tablet Portrait Tab Switcher (Hidden in Desktop & Landscape Split) -->
+  <div id="mobileTabBar" class="flex lg:hidden landscape-hide-tabs shrink-0 border-b border-slate-800 bg-[#0f1523] text-xs z-20">
+    <button id="tabPaletteBtn" type="button" class="flex-1 py-2.5 text-center font-medium text-slate-400 border-b-2 border-transparent cursor-pointer">算子库 (37)</button>
+    <button id="tabGraphBtn" type="button" class="flex-1 py-2.5 text-center font-medium text-cyan-300 border-b-2 border-cyan-400 cursor-pointer">蓝图画布</button>
+    <button id="tabViewportBtn" type="button" class="flex-1 py-2.5 text-center font-medium text-slate-400 border-b-2 border-transparent cursor-pointer">2D 俯视预览</button>
+  </div>
+
+  <!-- Main 3-Pane Studio Workspace -->
+  <main class="flex-1 min-h-0 flex relative overflow-hidden">
+
+    <!-- Backdrop for Drawer on Touch Landscape / Tablet -->
+    <div id="drawerBackdrop" class="hidden fixed inset-0 bg-slate-950/70 z-30 lg:hidden"></div>
+
+    <!-- Left Sidebar / Slide-over Drawer: Operator Palette -->
+    <aside id="leftPanel" class="hidden lg:flex flex-col w-64 shrink-0 border-r border-slate-800/90 bg-[#0d1320] min-h-0 z-40">
+      <div class="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">全量算子库 (37)</span>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-500">点击添加</span>
+          <button id="closeDrawerBtn" type="button" class="lg:hidden text-slate-400 hover:text-white px-1 text-sm cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="paletteList" class="flex-1 overflow-y-auto p-2 space-y-3"></div>
+      <div class="p-2.5 border-t border-slate-800/80 bg-slate-900/50 text-[11px] text-slate-400 grid grid-cols-2 gap-1">
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Seed</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>Scalar</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Field2D</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-violet-400 inline-block"></span>BiomeMap</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>ScatterList</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-pink-400 inline-block"></span>RoomGraph</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>TileGrid</div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-teal-400 inline-block"></span>Field3D</div>
+      </div>
+    </aside>
+
+    <!-- Center: Interactive Blueprint Node Canvas -->
+    <section id="centerPanel" class="flex-1 min-w-0 relative blueprint-grid overflow-hidden flex flex-col">
+      <!-- Developer Mode Quality Gate Banner (Visible in P2/P3/P4 Dev Pipelines) -->
+      <div id="devGateBanner" class="hidden mx-2.5 mt-2.5 sm:mx-3 sm:mt-3 px-3 py-2 rounded-lg bg-indigo-950/70 border border-indigo-500/40 shadow-lg z-20 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="devPipeBadge" class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 shrink-0">DEV TOOL</span>
+          <span id="devPipeDesc" class="text-[11px] text-slate-200 truncate">开发者工具模式：无算力上限、无排行榜，质检不达标自动舍弃重摇</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 text-[11px]">
+          <label class="flex items-center gap-1 text-slate-300">
+            <span>及格线</span>
+            <input id="gateThresholdInput" type="number" min="20" max="95" value="65" class="w-11 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 font-mono-num text-cyan-300 text-center" />
+          </label>
+          <span id="gateStatusBadge" class="font-mono-num text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">待质检</span>
+        </div>
+      </div>
+
+      <!-- Level Mode Objective Banner -->
+      <div id="levelBanner" class="hidden mx-2.5 mt-2.5 sm:mx-3 sm:mt-3 px-3 py-2 rounded-lg bg-slate-900/95 border border-cyan-500/40 shadow-lg z-20 flex flex-col gap-1.5 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="levelBadge" class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shrink-0">LV 1</span>
+            <span id="levelTitle" class="font-semibold text-slate-100 shrink-0">海岛初成</span>
+            <span id="levelGoalText" class="text-[11px] text-slate-300 truncate"></span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="levelTipBtn" type="button" class="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 cursor-pointer transition">
+              💡 过关小贴士
+            </button>
+          </div>
+        </div>
+        <div id="levelTipBox" class="hidden text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded px-2.5 py-1.5 leading-relaxed"></div>
+      </div>
+
+      <!-- Floating Guided Onboarding Banner -->
+      <div id="guideBanner" class="hidden m-2.5 sm:m-3 p-3 rounded-lg bg-slate-900/95 border border-amber-500/40 shadow-xl z-20 max-w-xl">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="guideStepBadge" class="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">STEP 1/4</span>
+              <h3 id="guideTitle" class="text-xs font-semibold text-slate-100">认识十六进制切片</h3>
+            </div>
+            <p id="guideDesc" class="text-xs text-slate-300 mt-1 leading-relaxed"></p>
+          </div>
+          <button id="guideCloseBtn" type="button" class="text-slate-400 hover:text-slate-200 text-xs px-1.5 py-1 cursor-pointer">✕</button>
+        </div>
+        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-1.5">
+            <button id="guidePrevBtn" type="button" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">上一步</button>
+            <button id="guideNextBtn" type="button" class="text-[11px] px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 cursor-pointer">下一步</button>
+          </div>
+          <span class="text-[10px] text-slate-400">点输出端口 → 再点输入端口即可连线</span>
+        </div>
+      </div>
+
+      <!-- Portrait Floating Mini-Preview (PiP) so phone users see live changes while wiring -->
+      <button id="pipPreviewBtn" type="button" title="点击切换到全屏 2D 视口"
+        class="lg:hidden landscape-hide-pip absolute top-2.5 right-2.5 z-10 w-20 h-20 rounded-lg overflow-hidden border border-cyan-500/50 bg-slate-950/90 shadow-lg cursor-pointer group">
+        <canvas id="pipCanvas" width="64" height="64" class="w-full h-full object-cover" style="image-rendering: pixelated;"></canvas>
+        <span class="absolute bottom-0 inset-x-0 bg-slate-950/80 text-[9px] text-cyan-300 py-0.5 text-center">点击放大</span>
+      </button>
+
+      <!-- Touch-friendly Canvas Zoom & Pan Toolbar -->
+      <div class="absolute bottom-2.5 left-2.5 right-2.5 sm:right-auto z-10 flex items-center justify-between sm:justify-start gap-2 bg-slate-900/90 border border-slate-800 rounded-md px-2 py-1 text-[11px] text-slate-400">
+        <span class="hidden md:inline">拖拽节点 · 双指缩放/平移 · 点击端口连线</span>
+        <span class="md:hidden text-[10px]">单指拖拽 · 双指缩放</span>
+        <div class="flex items-center gap-1">
+          <button id="zoomOutBtn" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 font-mono-num cursor-pointer">-</button>
+          <span id="zoomLabel" class="font-mono-num text-[10px] text-cyan-300 w-9 text-center">100%</span>
+          <button id="zoomInBtn" type="button" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 font-mono-num cursor-pointer">+</button>
+          <button id="resetViewBtn" type="button" class="ml-1 px-2 h-6 rounded bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 cursor-pointer">归位</button>
+        </div>
+      </div>
+
+      <!-- Pan/Zoom Container (Unified Pointer Events + Pinch Zoom) -->
+      <div id="graphStage" class="flex-1 relative overflow-hidden touch-canvas cursor-grab active:cursor-grabbing">
+        <div id="graphWorld" class="absolute inset-0 origin-top-left">
+          <svg id="wireSvg" class="absolute inset-0 w-[4000px] h-[4000px] pointer-events-none overflow-visible"></svg>
+          <div id="nodesLayer" class="absolute inset-0 w-[4000px] h-[4000px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: 2D Top-Down World Viewport & Inspector -->
+    <aside id="rightPanel" class="hidden lg:flex landscape-split-viewport flex-col w-full lg:w-80 xl:w-96 shrink-0 border-l border-slate-800/90 bg-[#0d1320] min-h-0">
+      <div class="px-3 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
+        <span id="rightPanelTitle" class="text-xs font-semibold uppercase tracking-wider text-slate-300">2D 俯视视口</span>
+        <select id="viewModeSelect" class="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] text-cyan-300 focus:outline-none cursor-pointer">
+          <option value="biome_hillshade">群系 + Hillshade 阴影</option>
+          <option value="biome_flat">纯群系平面图</option>
+          <option value="height">高度灰度图</option>
+          <option value="contour">等高线模式</option>
+          <option value="moisture">湿度热力图</option>
+          <option value="temperature">温度热力图</option>
+        </select>
+      </div>
+
+      <!-- Map Canvas & Metrics -->
+      <div class="p-2.5 sm:p-3 flex flex-col gap-2.5 flex-1 overflow-y-auto">
+        <!-- Phase 2: 3D Surface Open-World Viewport (Three.js) -->
+        <div id="threeViewportWrap" class="hidden relative aspect-square w-full max-w-[360px] mx-auto rounded-lg overflow-hidden border border-indigo-500/50 bg-[#070b12] shadow-inner touch-canvas">
+          <canvas id="threeCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+          <div class="absolute top-2 left-2 text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-slate-950/80 text-indigo-300 border border-indigo-500/30 pointer-events-none">
+            3D 地表视图 · 拖拽旋转 / 滚轮缩放
+          </div>
+          <div class="absolute bottom-2 inset-x-2 flex items-center justify-between gap-2 bg-slate-950/85 border border-slate-700/80 rounded-md px-2 py-1 text-[10px]">
+            <label id="threeExagLabel" class="flex items-center gap-1.5 text-slate-300 flex-1">
+              <span class="shrink-0">海拔倍率</span>
+              <input id="threeExagSlider" type="range" min="0.8" max="4.0" step="0.2" value="2.2" class="w-full cursor-pointer" />
+              <span id="threeExagVal" class="font-mono-num text-cyan-300 w-7">2.2×</span>
+            </label>
+            <label id="voxelSliceLabel" class="hidden items-center gap-1.5 text-slate-300 flex-1">
+              <span class="shrink-0">Y剖面层</span>
+              <input id="voxelSliceSlider" type="range" min="4" max="24" step="1" value="24" class="w-full cursor-pointer" />
+              <span id="voxelSliceVal" class="font-mono-num text-teal-300 w-7">24</span>
+            </label>
+            <button id="threeResetCamBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0">复位视角</button>
+          </div>
+        </div>
+
+        <div id="worldCanvasWrap" class="relative aspect-square w-full max-w-[360px] mx-auto rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner touch-canvas">
+          <canvas id="worldCanvas" width="256" height="256" class="w-full h-full object-contain origin-top-left cursor-crosshair" style="image-rendering: pixelated;"></canvas>
+          <div id="renderTimeBadge" class="absolute top-2 right-2 text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-slate-950/80 text-slate-300 border border-slate-800 pointer-events-none">
+            0 ms
+          </div>
+          <!-- Infinite Chunk Navigator Overlay (visible in Infinite Mode) -->
+          <div id="chunkNavBar" class="hidden absolute top-2 left-2 flex items-center gap-1 bg-slate-950/85 border border-emerald-500/40 rounded-md px-1.5 py-0.5 text-[10px] shadow">
+            <button id="chunkLeftBtn" type="button" class="px-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">←</button>
+            <button id="chunkUpBtn" type="button" class="px-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">↑</button>
+            <button id="chunkDownBtn" type="button" class="px-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">↓</button>
+            <button id="chunkRightBtn" type="button" class="px-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">→</button>
+            <span id="chunkCoordLabel" class="font-mono-num text-emerald-300 px-1">(0,0)</span>
+            <button id="chunkHomeBtn" type="button" title="回到中心(0,0)区块" class="px-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">归零</button>
+          </div>
+
+          <!-- Map Zoom & Pan Controls -->
+          <div class="absolute bottom-2 right-2 flex items-center gap-1 bg-slate-950/85 border border-slate-700/80 rounded-md px-1.5 py-0.5 text-[10px] shadow">
+            <button id="mapZoomOutBtn" type="button" title="缩小地图" class="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono-num cursor-pointer">-</button>
+            <span id="mapZoomLabel" class="font-mono-num text-cyan-300 w-9 text-center">1.0×</span>
+            <button id="mapZoomInBtn" type="button" title="放大看局部细节" class="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono-num cursor-pointer">+</button>
+            <button id="mapZoomResetBtn" type="button" title="重置地图视角" class="px-1.5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">1:1</button>
+          </div>
+        </div>
+
+        <!-- Pixel Probe -->
+        <div class="rounded-lg bg-slate-900/80 border border-slate-800 p-2">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span class="font-medium text-slate-300">像素探针 (触控滑动查看)</span>
+            <span id="probeCoord" class="font-mono-num">(--, --)</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            <div class="bg-slate-950/70 rounded px-2 py-1 flex justify-between">
+              <span class="text-slate-400">海拔</span>
+              <span id="probeHeight" class="font-mono-num text-emerald-300">--</span>
+            </div>
+            <div class="bg-slate-950/70 rounded px-2 py-1 flex justify-between">
+              <span class="text-slate-400">群系</span>
+              <span id="probeBiome" class="font-medium text-violet-300">--</span>
+            </div>
+            <div class="bg-slate-950/70 rounded px-2 py-1 flex justify-between">
+              <span class="text-slate-400">湿度</span>
+              <span id="probeMoisture" class="font-mono-num text-cyan-300">--</span>
+            </div>
+            <div class="bg-slate-950/70 rounded px-2 py-1 flex justify-between">
+              <span class="text-slate-400">温度</span>
+              <span id="probeTemp" class="font-mono-num text-amber-300">--</span>
+            </div>
+            <div class="col-span-2 bg-slate-950/70 rounded px-2 py-1 flex justify-between">
+              <span class="text-slate-400">资源/储量</span>
+              <span id="probeResource" class="font-mono-num text-yellow-300">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- World Quality & Biome Metrics -->
+        <div class="rounded-lg bg-slate-900/80 border border-slate-800 p-2 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-slate-300">世界指标</span>
+            <span id="landRatioText" class="text-[11px] font-mono-num text-emerald-300">陆地 --%</span>
+          </div>
+          <div id="biomeBar" class="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-950"></div>
+          <div id="biomeLegend" class="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px] text-slate-400"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Export / Recipe Modal -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-slate-700 rounded-xl max-w-lg w-full p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-100">导出世界数据与算法配方</h2>
+        <button id="closeModalBtn" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-slate-900 rounded p-2 border border-slate-800">
+          <div class="text-slate-400">去重算子代码体积</div>
+          <div id="modalCodeBytes" class="font-mono-num text-sm font-semibold text-cyan-300 mt-0.5">0 B</div>
+        </div>
+        <div class="bg-slate-900 rounded p-2 border border-slate-800">
+          <div class="text-slate-400">JSON 配方实例体积</div>
+          <div id="modalGraphBytes" class="font-mono-num text-sm font-semibold text-violet-300 mt-0.5">0 B</div>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] text-slate-400">紧凑算法配方 (JSON)</span>
+          <button id="copyJsonBtn" type="button" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 cursor-pointer">复制 JSON</button>
+        </div>
+        <textarea id="exportJsonArea" readonly rows="7"
+          class="w-full rounded-md bg-slate-950 border border-slate-800 p-2 text-[11px] font-mono-num text-slate-300 focus:outline-none"></textarea>
+      </div>
+      <!-- High-Resolution Map Export Controls -->
+      <div class="rounded-lg bg-slate-900/90 border border-slate-800 p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-200">高分辨率地图导出 (PNG)</span>
+          <span id="copyStatus" class="text-[11px] text-emerald-400"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="flex items-center justify-between gap-1.5 bg-slate-950 border border-slate-800 rounded px-2 py-1">
+            <span class="text-slate-400 text-[11px]">分辨率</span>
+            <select id="exportResSelect" class="bg-transparent text-cyan-300 font-mono-num text-[11px] focus:outline-none cursor-pointer">
+              <option value="256" class="bg-slate-900">256 × 256</option>
+              <option value="512" selected class="bg-slate-900">512 × 512</option>
+              <option value="1024" class="bg-slate-900">1024 × 1024</option>
+              <option value="2048" class="bg-slate-900">2048 × 2048</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between gap-1.5 bg-slate-950 border border-slate-800 rounded px-2 py-1">
+            <span class="text-slate-400 text-[11px]">图层</span>
+            <select id="exportLayerSelect" class="bg-transparent text-emerald-300 text-[11px] focus:outline-none cursor-pointer">
+              <option value="current" class="bg-slate-900">当前渲染视图</option>
+              <option value="height" class="bg-slate-900">灰度高度图</option>
+              <option value="biome_flat" class="bg-slate-900">纯群系平面图</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <span id="exportPngStatus" class="text-[11px] text-slate-400">可直接导入游戏引擎或保存分享</span>
+          <button id="downloadPngBtn" type="button"
+            class="shrink-0 text-xs px-3 py-1.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 font-medium cursor-pointer">
+            导出高分地图 PNG
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Blueprint Modal -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border border-slate-700 rounded-xl max-w-lg w-full p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">导入他人分享的算法蓝图</h2>
+          <p class="text-[11px] text-slate-400">粘贴 JSON 配方或选择本地 `.json` 文件，即可一键复现完整节点图与种子</p>
+        </div>
+        <button id="closeImportBtn" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <label for="importFileInput" class="text-[11px] px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+          选择 .json 文件
+        </label>
+        <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+        <span id="importFileName" class="text-[11px] text-slate-400 truncate flex-1">未选择文件（可直接下方粘贴）</span>
+      </div>
+
+      <textarea id="importJsonArea" rows="8" placeholder='在此粘贴分享的 JSON 配方，例如 {"in":"今天也要摸鱼🐟","n":[...],"w":[...]}'
+        class="w-full rounded-md bg-slate-950 border border-slate-800 p-2 text-[11px] font-mono-num text-slate-200 focus:outline-none focus:border-violet-500/60"></textarea>
+
+      <div id="importError" class="hidden text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded px-2.5 py-1.5"></div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="cancelImportBtn" type="button" class="text-xs px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">取消</button>
+        <button id="confirmImportBtn" type="button" class="text-xs px-3 py-1.5 rounded-md bg-violet-500/25 hover:bg-violet-500/35 text-violet-200 border border-violet-500/50 font-medium cursor-pointer">
+          解析并载入蓝图
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 100-Seed Batch Evaluation Modal -->
+  <div id="batchModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-[#111827] border border-slate-700 rounded-xl max-w-xl w-full p-4 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-100">100 种子批量评估报告</h2>
+          <p class="text-[11px] text-slate-400">基于 100 组确定性随机种子测试算法的平均质量、稳定性与工程效率</p>
+        </div>
+        <button id="closeBatchBtn" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="batchProgressBox" class="space-y-1">
+        <div class="flex justify-between text-[11px] text-slate-300">
+          <span>正在批量生成并评估世界...</span>
+          <span id="batchProgressText" class="font-mono-num text-cyan-300">0 / 100</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="batchProgressBar" class="h-full bg-cyan-400 transition-all duration-75" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Results Container -->
+      <div id="batchResultBox" class="hidden space-y-3">
+        <!-- Gate Warning if failed -->
+        <div id="batchGateAlert" class="hidden rounded-lg bg-rose-500/15 border border-rose-500/40 p-2.5 text-xs text-rose-300"></div>
+
+        <!-- Level Clear Result Banner -->
+        <div id="levelClearBox" class="hidden rounded-lg p-2.5 text-xs flex items-center justify-between gap-2">
+          <span id="levelClearMsg" class="font-medium"></span>
+          <button id="nextLevelBtn" type="button" class="hidden shrink-0 px-2.5 py-1 rounded bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-500/50 font-medium cursor-pointer">
+            进入下一关 →
+          </button>
+        </div>
+
+        <!-- Total Score & Grade -->
+        <div class="grid grid-cols-3 gap-2">
+          <div class="col-span-2 bg-slate-900/90 border border-slate-800 rounded-lg p-3 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] text-slate-400">综合总分</div>
+              <div id="batchTotalScore" class="text-2xl font-bold font-mono-num text-emerald-300">0.0</div>
+            </div>
+            <div id="batchGradeBadge" class="w-12 h-12 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl font-bold font-mono-num text-emerald-300">A</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 flex flex-col justify-center text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-slate-400">废图率</span><span id="batchBadRate" class="font-mono-num text-amber-300">0%</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">算力加分</span><span id="batchComputeBonus" class="font-mono-num text-cyan-300">+0.0</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">体积加分</span><span id="batchSizeBonus" class="font-mono-num text-violet-300">+0.0</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">V2 专项</span><span id="batchV2Bonus" class="font-mono-num text-rose-300">+0.0</span></div>
+            <div id="batchSeamRow" class="hidden justify-between"><span class="text-slate-400">跨区接缝</span><span id="batchSeamVal" class="font-mono-num text-emerald-300">100%</span></div>
+          </div>
+        </div>
+
+        <!-- Dual Leaderboard Mode Best Records (Single Chunk vs Infinite World) -->
+        <div id="dualRecordBar" class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="bg-slate-900/70 border border-slate-800 rounded px-2.5 py-1.5 flex justify-between items-center">
+            <span class="text-slate-400">单区块模式最佳</span>
+            <span id="bestSingleRecord" class="font-mono-num font-semibold text-cyan-300">--</span>
+          </div>
+          <div class="bg-slate-900/70 border border-slate-800 rounded px-2.5 py-1.5 flex justify-between items-center">
+            <span class="text-slate-400">无限大模式最佳 (3×3+12)</span>
+            <span id="bestInfiniteRecord" class="font-mono-num font-semibold text-emerald-300">--</span>
+          </div>
+        </div>
+
+        <!-- 4 Dimensions Breakdown -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-2 text-xs">
+          <div class="text-[11px] font-medium text-slate-300">世界质量四维均值（满分 100）</div>
+          <div class="space-y-1.5">
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5"><span class="text-slate-400">海陆适中度 (25%)</span><span id="dimLandVal" class="font-mono-num text-slate-200">0</span></div>
+              <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="dimLandBar" class="h-full bg-cyan-400" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5"><span class="text-slate-400">主大陆连通度 (30%)</span><span id="dimConnVal" class="font-mono-num text-slate-200">0</span></div>
+              <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="dimConnBar" class="h-full bg-emerald-400" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5"><span class="text-slate-400">地形与海岸复杂度 (25%)</span><span id="dimTopoVal" class="font-mono-num text-slate-200">0</span></div>
+              <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="dimTopoBar" class="h-full bg-amber-400" style="width:0%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5"><span class="text-slate-400">群系生态丰富度 (20%)</span><span id="dimBiomeVal" class="font-mono-num text-slate-200">0</span></div>
+              <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="dimBiomeBar" class="h-full bg-violet-400" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- V2 Systems Targeted Scoring Breakdown -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-3 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-rose-300">V2 六大系统专项加分（反向连通有效才计分，上限 +15）</span>
+            <span id="v2TotalBadge" class="text-[11px] font-mono-num text-rose-300">+0.0 / 15.0</span>
+          </div>
+          <div id="v2SystemsList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]"></div>
+        </div>
+
+        <!-- Best vs Worst Seed Showcase -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-slate-900/80 border border-emerald-500/30 rounded-lg p-2.5 flex items-center gap-2.5">
+            <canvas id="bestSeedCanvas" width="48" height="48" class="w-12 h-12 rounded border border-slate-700 bg-slate-950 shrink-0" style="image-rendering: pixelated;"></canvas>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-semibold text-emerald-300">最佳种子 <span id="bestSeedScore" class="font-mono-num"></span></div>
+              <div id="bestSeedLabel" class="text-[10px] font-mono-num text-slate-400 truncate mt-0.5">--</div>
+              <button id="loadBestSeedBtn" type="button" class="mt-1 text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">载入查看</button>
+            </div>
+          </div>
+          <div class="bg-slate-900/80 border border-rose-500/30 rounded-lg p-2.5 flex items-center gap-2.5">
+            <canvas id="worstSeedCanvas" width="48" height="48" class="w-12 h-12 rounded border border-slate-700 bg-slate-950 shrink-0" style="image-rendering: pixelated;"></canvas>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-semibold text-rose-300">最差种子 <span id="worstSeedScore" class="font-mono-num"></span></div>
+              <div id="worstSeedLabel" class="text-[10px] font-mono-num text-slate-400 truncate mt-0.5">--</div>
+              <button id="loadWorstSeedBtn" type="button" class="mt-1 text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">载入排错</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

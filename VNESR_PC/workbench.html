@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 渲染进程里跑着不可信的卡带代码：禁止它访问网络（connect-src / img-src 等都不放开外部地址）。
+       只放开本地文件、blob:/data: 资源，以及卡带运行所必需的 eval。 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' file: 'unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: blob: data:; media-src 'self' file: blob: data:; font-src 'self' file: blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self' file:" />
+  <title>VNESR_PC v0.2.0_alpha — Virtual NES Runner & Workbench</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @font-face {
+      font-family: 'VNESPixel';
+      src: url('./fonts/fusion-pixel-12px.woff2') format('woff2');
+      font-display: swap;
+    }
+:root {
+      --bg-root: #0d0e12;
+      --bg-panel: #14161f;
+      --bg-elevated: #1f2937;
+      --border: #262936;
+      --text-main: #e5e7eb;
+      --text-muted: #9ca3af;
+      --accent: #38bdf8;
+      --green: #4ade80;
+      --rose: #fb7185;
+      --bezel-border: #38bdf8;
+    }
+    html, body { width: 100%; height: 100%; background: var(--bg-root); color: var(--text-main); font-family: system-ui, sans-serif; overflow: hidden; }
+    .topbar {
+      height: 44px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 14px; color: var(--accent); display: flex; align-items: center; gap: 10px; }
+    .mcp-badge { font-size: 11px; background: rgba(34,197,94,0.15); color: var(--green); padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(74,222,128,0.3); cursor: pointer; user-select: none; transition: filter 0.2s; }
+    .mcp-badge:hover { filter: brightness(1.25); text-decoration: underline; }
+    .actions { display: flex; gap: 8px; }
+    button, .btn-label {
+      background: var(--bg-elevated); color: var(--text-main); border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+    }
+    button:hover, .btn-label:hover { filter: brightness(1.2); }
+    .btn-primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+    .layout { display: flex; height: calc(100% - 44px); }
+    .sidebar {
+      width: 240px; background: var(--bg-panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .sidebar-header { padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    .file-tree { flex: 1; overflow-y: auto; padding: 6px; font-size: 13px; }
+    .file-item { padding: 5px 8px; border-radius: 5px; cursor: pointer; color: var(--text-main); }
+    .file-item:hover { background: var(--bg-elevated); }
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .stage { flex: 1; position: relative; background: #000; display: flex; align-items: center; justify-content: center; }
+    #game-canvas { width: min(100%, calc((100vh - 184px) * 16 / 9)); aspect-ratio: 16 / 9; max-height: 100%; display: block; }
+    .console-bar {
+      height: 140px; background: var(--bg-panel); border-top: 1px solid var(--border);
+      padding: 8px 12px; font-family: ui-monospace, monospace; font-size: 12px; overflow-y: auto;
+    }
+    body.player-mode .sidebar, body.player-mode .console-bar { display: none; }
+    body.player-mode #game-canvas { width: min(100%, calc((100vh - 44px) * 16 / 9)); }
+    input[type="file"] { display: none; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; }
+    .modal-overlay.active { display: flex; }
+    .modal-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; width: 440px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-weight: 600; font-size: 15px; color: var(--text-main); }
+    .modal-close { cursor: pointer; color: var(--text-muted); font-size: 18px; border: none; background: none; padding: 0; }
+    .modal-section { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .modal-input { width: 100%; background: var(--bg-root); border: 1px solid var(--border); color: var(--text-main); padding: 6px 10px; border-radius: 5px; font-size: 13px; margin: 8px 0; }
+    .modal-hint { font-size: 11px; color: var(--text-muted); line-height: 1.4; margin-top: 4px; }
+    .net-info { font-size: 12px; color: var(--accent); background: var(--bg-root); padding: 8px 10px; border-radius: 5px; border: 1px solid var(--accent); word-break: break-all; margin-top: 8px; }
+    .keymap-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .keymap-tab { flex: 1; padding: 6px; text-align: center; background: var(--bg-root); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text-muted); }
+    .keymap-tab.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+    .keymap-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .keymap-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: var(--bg-root); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+    .keymap-btn-val { min-width: 90px; text-align: center; padding: 4px 8px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 4px; font-family: monospace; font-size: 12px; color: var(--accent); cursor: pointer; }
+    .keymap-btn-val.waiting { background: #b45309; border-color: #f59e0b; color: #fff; animation: pulse 1s infinite alternate; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      VNESR_PC v0.2.0_alpha
+      <span id="mcp-status" class="mcp-badge">MCP: 初始化中...</span>
+    </div>
+    <div class="actions">
+      <button id="btn-net">联机 (单机)</button>
+      <button id="btn-keymap">按键映射</button>
+      <button id="btn-gamepad">手柄: 未连接</button>
+      <button id="btn-theme">主题</button>
+      <button id="btn-mode">切换至玩家模式</button>
+      <button id="btn-hge-view">HGE 编辑器</button>
+      <button id="btn-tracker-view">音轨编辑器</button>
+      <button id="btn-open-dir">打开卡带工程</button>
+      <button id="btn-run-project" class="btn-primary">编译并热重载</button>
+      <label class="btn-label">插入 .card<input id="card-file" type="file" accept=".card,.zip,.extracard,.extracard.zip" multiple /></label>
+      <button id="btn-eject">弹出卡带</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-header" id="proj-name">卡带文件架构</div>
+      <div class="file-tree" id="file-tree"></div>
+    </aside>
+
+    <main class="main-area">
+      <div class="stage">
+        <canvas id="game-canvas"></canvas>
+        <div id="hge-panel" style="display:none;position:fixed;inset:0;flex-direction:column;background:var(--bg-root);z-index:60;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--bg-panel);border-bottom:1px solid var(--border);">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-muted);">目标蓝图:</span>
+              <input id="hge-bp-name" type="text" value="world" placeholder="蓝图文件名" style="width:120px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-main);font-size:12px;" />
+              <label class="btn-label">导入 HGE JSON 落地到卡带<input id="hge-json-input" type="file" accept=".json" /></label>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="hge-status" style="font-size:12px;color:var(--text-muted);"></span>
+              <select id="hge-bp-source" title="卡带工程里已有的蓝图（assets/maps/*.hexgen.json）" style="max-width:280px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-main);font-size:12px;"><option value="">（工程里还没有蓝图）</option></select>
+              <button id="btn-hge-load" class="btn-primary">载入到 HGE</button>
+              <button id="btn-hge-sync" class="btn-primary">从当前 HGE 一键落地</button>
+              <button id="btn-hge-back" class="btn-primary">返回游戏画布</button>
+            </div>
+          </div>
+          <iframe id="hge-frame" style="flex:1;width:100%;border:none;display:none;"></iframe>
+          <div id="hge-empty" style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:13px;padding:24px;text-align:center;">未检测到 HexGenEditor 构建产物 (dist/index.html)。你可在 HexGenEditor 目录执行 npm run build 后刷新，或直接点击上方「导入 HGE JSON 落地到卡带」。</div>
+        </div>
+        <div id="tracker-panel" style="display:none;position:absolute;inset:0;flex-direction:column;background:var(--bg-root);z-index:15;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--bg-panel);border-bottom:1px solid var(--border);flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-muted);">音轨名称:</span>
+              <input id="trk-name" type="text" value="bgm_main" placeholder="音轨文件名" style="width:110px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-main);font-size:12px;" />
+              <span style="font-size:12px;color:var(--text-muted);">BPM:</span>
+              <input id="trk-bpm" type="number" min="40" max="300" value="130" style="width:60px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-main);font-size:12px;" />
+              <span style="font-size:12px;color:var(--text-muted);">当前声道:</span>
+              <select id="trk-channel" class="modal-input" style="width:auto;margin:0;padding:4px 8px;">
+                <option value="ch1">CH1 (Pulse 1 方波)</option>
+                <option value="ch2">CH2 (Pulse 2 方波)</option>
+                <option value="ch3">CH3 (Triangle 三角波)</option>
+                <option value="ch4">CH4 (Noise 噪声)</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="trk-play" class="btn-primary">试听 / 停止</button>
+              <button id="trk-preset">示例旋律</button>
+              <button id="trk-clear" style="color:#fb7185;border-color:#e11d48;">清空声道</button>
+              <button id="trk-save" class="btn-primary">保存到卡带</button>
+            </div>
+          </div>
+          <div id="trk-grid" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:4px;"></div>
+        </div>
+      </div>
+      <div class="console-bar" id="console-log">
+        <div style="color:#64748b;">[VNESR_PC] 工作台已就绪，可通过 MCP 连接本地 AI Agent 自动编写并热重载卡带...</div>
+      </div>
+    </main>
+  </div>
+
+  <div id="net-modal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>P2P / 局域网联机对战</span>
+        <button class="modal-close" id="modal-close">✕</button>
+      </div>
+      <div class="modal-section">
+        <button id="btn-net-host" class="btn-primary" style="width:100%;">创建房间 (房主 1P)</button>
+        <div class="modal-hint">点击后监听默认端口 3901，好友可通过局域网或虚拟网卡 IP 加入。</div>
+        <div id="host-addr-info" class="net-info" style="display:none;"></div>
+      </div>
+      <div class="modal-section">
+        <input id="input-join-addr" class="modal-input" placeholder="输入房主 IP:端口 (例如 127.0.0.1:3901)" value="127.0.0.1:3901" />
+        <button id="btn-net-join" style="width:100%; margin-top:4px;">加入房间</button>
+      </div>
+      <button id="btn-net-leave" style="width:100%; color:#fb7185; border-color:#e11d48;">断开联机</button>
+    </div>
+  </div>
+
+  <div id="keymap-modal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>按键映射设置</span>
+        <button class="modal-close" id="keymap-modal-close">✕</button>
+      </div>
+      <div class="keymap-tabs">
+        <div class="keymap-tab active" id="tab-p1">1P 键位</div>
+        <div class="keymap-tab" id="tab-p2">2P 键位</div>
+      </div>
+      <div class="keymap-list" id="keymap-list"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <button id="btn-keymap-reset" style="color:#fb7185; border-color:#e11d48;">恢复默认</button>
+        <span class="modal-hint">点击键位按钮后按下键盘任意键绑定</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="gamepad-modal" class="modal-overlay">
+    <div class="modal-card" style="width: 520px;">
+      <div class="modal-header">
+        <span>手柄状态与实时测试</span>
+        <button class="modal-close" id="gamepad-modal-close">✕</button>
+      </div>
+      <div class="keymap-tabs">
+        <div class="keymap-tab active" id="gp-tab-p1">1P 手柄</div>
+        <div class="keymap-tab" id="gp-tab-p2">2P 手柄</div>
+      </div>
+      <div id="gp-status-box" class="modal-section">
+        <div style="font-size:13px; font-weight:600; color:#38bdf8;" id="gp-brand-name">未检测到手柄</div>
+        <div class="modal-hint" id="gp-raw-name" style="word-break:break-all; margin-top:2px;">请连接手柄或按下任意按键激活</div>
+      </div>
+      <div class="modal-section" style="display:flex; justify-content:space-between; gap:10px;">
+        <div style="flex:1; background:#0d0e12; border:1px solid #262936; border-radius:6px; padding:8px 10px; font-size:12px; font-family:monospace;">
+          <div style="color:#9ca3af; margin-bottom:4px;">左摇杆 (L-Stick)</div>
+          <div id="gp-axis-left" style="color:#38bdf8;">X: 0.00 | Y: 0.00</div>
+        </div>
+        <div style="flex:1; background:#0d0e12; border:1px solid #262936; border-radius:6px; padding:8px 10px; font-size:12px; font-family:monospace;">
+          <div style="color:#9ca3af; margin-bottom:4px;">右摇杆 (R-Stick)</div>
+          <div id="gp-axis-right" style="color:#38bdf8;">X: 0.00 | Y: 0.00</div>
+        </div>
+      </div>
+      <div id="gp-btn-grid" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:14px;"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <button id="btn-gp-vibrate" class="btn-primary">测试双马达震动</button>
+        <span class="modal-hint">标准 Standard Gamepad 映射测试</span>
+      </div>
+      <div class="modal-section" style="margin-top:14px; margin-bottom:0; padding-bottom:0; border-bottom:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:13px; color:#cbd5e1;">本地双打设备分配</span>
+          <select id="coop-mode-select" class="modal-input" style="width:auto; max-width:260px; margin:0;">
+            <option value="auto">自动（1P 键盘/手柄1 · 2P 手柄2）</option>
+            <option value="p1_pad_p2_pad">P1 手柄 + P2 手柄</option>
+            <option value="p1_key_p2_pad">P1 键盘 + P2 手柄（单手柄双打）</option>
+            <option value="p1_pad_p2_key">P1 手柄 + P2 键盘（单手柄双打）</option>
+          </select>
+        </div>
+    </div>
+  </div>
+
+  <div id="theme-modal" class="modal-overlay">
+    <div class="modal-card" style="width: 480px;">
+      <div class="modal-header">
+        <span>主题风格与调色板</span>
+        <button class="modal-close" id="theme-modal-close">✕</button>
+      </div>
+      <div class="modal-section">
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">内置预设主题</div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="theme-preset-btn" data-preset="dark" style="flex: 1;">暗夜赛博 (默认)</button>
+          <button class="theme-preset-btn" data-preset="famicom" style="flex: 1;">Famicom 1983 (红白机经典)</button>
+          <button class="theme-preset-btn" data-preset="gameboy" style="flex: 1;">GameBoy 豆绿</button>
+        </div>
+      </div>
+      <div class="modal-section">
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">导入自定义主题</div>
+        <label class="btn-label" style="display: inline-block; text-align: center; width: 100%; box-sizing: border-box;">导入主题 (.vnestheme.json / .json)<input id="theme-file" type="file" accept=".vnestheme.json,.json" /></label>
+      </div>
+      <div class="modal-section">
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer;"><input type="checkbox" id="chk-card-theme" /> 允许卡带/扩展包附带主机限定主题（弹出后自动还原）</label>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted);">
+        <span>当前主题: <b id="theme-current-name" style="color: var(--accent);">暗夜赛博</b></span>
+        <span id="theme-current-author">官方</span>
+      </div>
+    </div>
+  </div>
+  <div id="mcp-modal" class="modal-overlay">
+    <div class="modal-card" style="width: 540px;">
+      <div class="modal-header">
+        <span>MCP (Model Context Protocol) 自动化与 Agent 配置</span>
+        <button class="modal-close" id="mcp-modal-close">✕</button>
+      </div>
+      <div class="modal-section">
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">活动 HTTP MCP 端点 (Streamable HTTP):</div>
+        <div id="mcp-modal-endpoint" class="net-info" style="font-family: monospace; font-size: 12px;">http://127.0.0.1:3900/mcp</div>
+        <div class="modal-hint" style="margin-top: 6px;">支持 Cursor, Claude Desktop, Gemini CLI, Windsurf 等通过 MCP 工具自动编写与热重载卡带。</div>
+      </div>
+      <div class="modal-section">
+        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">mcpServers 配置预览:</div>
+        <pre id="mcp-config-preview" style="background: var(--bg-root); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--text-main); max-height: 140px; overflow-y: auto; white-space: pre-wrap;"></pre>
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center;">
+        <button id="btn-mcp-export-config">导出 MCP 配置文件 (.json)</button>
+        <button id="btn-mcp-copy-skill" class="btn-primary">复制 AI 自动配置 Skill</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { MountCancelledError, VnesConsolePlayer } from '../OrigionalGameCards/src/vnes-player.ts';
+
+    const bridge = window.vnesrBridge;
+    const canvas = document.getElementById('game-canvas');
+    const treeEl = document.getElementById('file-tree');
+    const logEl = document.getElementById('console-log');
+    const mcpEl = document.getElementById('mcp-status');
+
+    const btnNet = document.getElementById('btn-net');
+    const netModal = document.getElementById('net-modal');
+    const hostAddrInfo = document.getElementById('host-addr-info');
+    let netPeerCount = 1;
+    let netIsConnected = false;
+    let netIsHost = false;
+    let netLocalIndex = 0;
+    const peerChangeCbs = new Set();
+    const messageCbs = new Set();
+
+    function updateNetStatusUI() {
+      if (!netIsConnected) {
+        btnNet.textContent = '联机 (单机)';
+      } else if (netIsHost) {
+        btnNet.textContent = `联机: 房主 (${netPeerCount}人)`;
+      } else {
+        btnNet.textContent = `联机: ${netLocalIndex + 1}P (${netPeerCount}人)`;
+      }
+    }
+
+    const netAdapter = {
+      get isConnected() { return netIsConnected; },
+      get isHost() { return netIsHost; },
+      get localPlayerIndex() { return netLocalIndex; },
+      send: (type, payload) => { bridge?.net?.send(type, payload); },
+      onMessage: (cb) => { messageCbs.add(cb); return () => messageCbs.delete(cb); },
+      onPeerChange: (cb) => { peerChangeCbs.add(cb); return () => peerChangeCbs.delete(cb); }
+    };
+
+    const player = new VnesConsolePlayer(canvas, bridge?.storage, netAdapter);
+    if (typeof player.setErrorHandler === 'function') {
+      player.setErrorHandler((err) => appendLog('error', `卡带运行时异常: ${err instanceof Error ? `${err.message}\n${err.stack || ''}` : String(err)}`));
+    }
+
+    const savedCoopMode = localStorage.getItem('vnesr_coop_mode') || 'auto';
+    if (typeof player.setCoopMode === 'function') {
+      player.setCoopMode(savedCoopMode);
+    }
+
+    // 键位表统一用「键码 → 虚拟按钮」，和 vnes-input.ts 里 p1KeyMap[e.code] 的查表方向一致。
+    // 以前写成了 { UP: 'KeyW' } 这种「按钮 → 键码」的方向，结果任何按键都查不到，键盘完全失效。
+    const DEFAULT_KEYMAPS = [
+      { KeyW: 'UP', KeyS: 'DOWN', KeyA: 'LEFT', KeyD: 'RIGHT', KeyK: 'A', KeyJ: 'B', KeyI: 'X', KeyU: 'Y', Enter: 'START', Space: 'SELECT', KeyQ: 'L1', KeyE: 'R1', Digit1: 'L2', Digit2: 'R2', KeyF: 'L3', KeyG: 'R3' },
+      { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Numpad2: 'A', Numpad1: 'B', Numpad5: 'X', Numpad4: 'Y', NumpadEnter: 'START', Numpad0: 'SELECT' }
+    ];
+    const VIRTUAL_BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'A', 'B', 'X', 'Y', 'START', 'SELECT', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3'];
+    // 「键码 → 按钮」表上的两个小工具：查某个按钮绑在哪个键上；把按钮绑到新键上（一个键只给一个按钮，一个按钮只留一个键）
+    function keyOfButton(map, btn) {
+      for (const k in map) { if (map[k] === btn) return k; }
+      return null;
+    }
+    function bindKey(map, btn, code) {
+      for (const k in map) { if (map[k] === btn) delete map[k]; }
+      delete map[code];
+      map[code] = btn;
+    }
+    function loadSavedKeyMap(playerIdx) {
+      try {
+        const saved = localStorage.getItem(`vnesr_keymap_p${playerIdx + 1}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          // 旧版本存的是「按钮 → 键码」方向（键名是 UP、A 这类按钮名），这种存档直接作废，回到默认键位
+          const isLegacy = Object.keys(parsed).some((k) => VIRTUAL_BUTTONS.includes(k));
+          // 存档里始终是完整的一张键位表：直接采用。不要再和默认表合并 —— 重新绑定时删掉的旧键会被默认表补回来，
+          // 结果同一个按钮同时绑在两个键上
+          if (!isLegacy && Object.keys(parsed).length > 0) return Object.assign({}, parsed);
+        }
+      } catch (e) {}
+      return Object.assign({}, DEFAULT_KEYMAPS[playerIdx]);
+    }
+    const currentKeymaps = [loadSavedKeyMap(0), loadSavedKeyMap(1)];
+    if (typeof player.setKeyMap === 'function') {
+      player.setKeyMap(currentKeymaps[0], 0);
+      player.setKeyMap(currentKeymaps[1], 1);
+    }
+
+    let keymapActivePlayer = 0;
+    let waitingBtnKey = null;
+    const keymapModal = document.getElementById('keymap-modal');
+    const keymapListEl = document.getElementById('keymap-list');
+    const tabP1 = document.getElementById('tab-p1');
+    const tabP2 = document.getElementById('tab-p2');
+
+    function renderKeymapList() {
+      keymapListEl.innerHTML = '';
+      const map = currentKeymaps[keymapActivePlayer];
+      VIRTUAL_BUTTONS.forEach((btn) => {
+        const row = document.createElement('div');
+        row.className = 'keymap-row';
+        const label = document.createElement('span');
+        label.textContent = btn;
+        const valBtn = document.createElement('div');
+        valBtn.className = 'keymap-btn-val' + (waitingBtnKey === btn ? ' waiting' : '');
+        valBtn.textContent = waitingBtnKey === btn ? '等待按键...' : (keyOfButton(map, btn) || '未绑定');
+        valBtn.onclick = () => {
+          waitingBtnKey = btn;
+          renderKeymapList();
+        };
+        row.appendChild(label);
+        row.appendChild(valBtn);
+        keymapListEl.appendChild(row);
+      });
+    }
+
+    tabP1.addEventListener('click', () => {
+      keymapActivePlayer = 0;
+      waitingBtnKey = null;
+      tabP1.classList.add('active');
+      tabP2.classList.remove('active');
+      renderKeymapList();
+    });
+    tabP2.addEventListener('click', () => {
+      keymapActivePlayer = 1;
+      waitingBtnKey = null;
+      tabP2.classList.add('active');
+      tabP1.classList.remove('active');
+      renderKeymapList();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!waitingBtnKey || !keymapModal.classList.contains('active')) return;
+      e.preventDefault();
+      const map = currentKeymaps[keymapActivePlayer];
+      bindKey(map, waitingBtnKey, e.code);
+      try { localStorage.setItem(`vnesr_keymap_p${keymapActivePlayer + 1}`, JSON.stringify(map)); } catch (err) {}
+      if (typeof player.setKeyMap === 'function') player.setKeyMap(map, keymapActivePlayer);
+      waitingBtnKey = null;
+      renderKeymapList();
+    });
+
+    document.getElementById('btn-keymap-reset').addEventListener('click', () => {
+      currentKeymaps[keymapActivePlayer] = Object.assign({}, DEFAULT_KEYMAPS[keymapActivePlayer]);
+      try { localStorage.removeItem(`vnesr_keymap_p${keymapActivePlayer + 1}`); } catch (err) {}
+      if (typeof player.setKeyMap === 'function') player.setKeyMap(currentKeymaps[keymapActivePlayer], keymapActivePlayer);
+      waitingBtnKey = null;
+      renderKeymapList();
+    });
+
+    document.getElementById('btn-keymap').addEventListener('click', () => {
+      waitingBtnKey = null;
+      renderKeymapList();
+      keymapModal.classList.add('active');
+    });
+    document.getElementById('keymap-modal-close').addEventListener('click', () => {
+      waitingBtnKey = null;
+      keymapModal.classList.remove('active');
+    });
+
+    const btnGamepad = document.getElementById('btn-gamepad');
+    const gamepadModal = document.getElementById('gamepad-modal');
+    const gpTabP1 = document.getElementById('gp-tab-p1');
+    const gpTabP2 = document.getElementById('gp-tab-p2');
+    const gpBrandName = document.getElementById('gp-brand-name');
+    const gpRawName = document.getElementById('gp-raw-name');
+    const gpAxisLeft = document.getElementById('gp-axis-left');
+    const gpAxisRight = document.getElementById('gp-axis-right');
+    const gpBtnGrid = document.getElementById('gp-btn-grid');
+    const coopModeSelect = document.getElementById('coop-mode-select');
+    if (coopModeSelect) {
+      coopModeSelect.value = savedCoopMode;
+      coopModeSelect.addEventListener('change', (e) => {
+        const mode = e.target.value;
+        try { localStorage.setItem('vnesr_coop_mode', mode); } catch (err) {}
+        if (typeof player.setCoopMode === 'function') {
+          player.setCoopMode(mode);
+        }
+        appendLog('info', `本地双打设备分配已更新: ${e.target.options[e.target.selectedIndex]?.text || mode}`);
+      });
+    }
+    let gpActivePlayer = 0;
+    let gpPollRaf = null;
+
+    const GP_BUTTON_ORDER = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'START', 'SELECT'];
+    const GP_STANDARD_INDICES = { 'A': 0, 'B': 1, 'X': 2, 'Y': 3, 'L1': 4, 'R1': 5, 'L2': 6, 'R2': 7, 'SELECT': 8, 'START': 9, 'L3': 10, 'R3': 11, 'UP': 12, 'DOWN': 13, 'LEFT': 14, 'RIGHT': 15 };
+
+    function detectGamepadBrand(idStr) {
+      const id = (idStr || '').toLowerCase();
+      if (id.includes('dualshock') || id.includes('dualsense') || id.includes('playstation') || id.includes('sony') || id.includes('054c')) return 'PlayStation (✕○□△)';
+      if (id.includes('xbox') || id.includes('x-input') || id.includes('microsoft') || id.includes('045e')) return 'Xbox';
+      if (id.includes('nintendo') || id.includes('switch') || id.includes('pro controller') || id.includes('joy-con') || id.includes('057e')) return 'Nintendo Switch';
+      return '通用手柄';
+    }
+
+    function updateGamepadTopBarStatus() {
+      const pads = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).filter(Boolean);
+      if (pads.length === 0) {
+        btnGamepad.textContent = '手柄: 未连接';
+      } else {
+        btnGamepad.textContent = `手柄: 已连接 (${pads.length}台)`;
+      }
+    }
+
+    function getActivePad() {
+      const pads = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).filter(Boolean);
+      return pads[gpActivePlayer] || null;
+    }
+
+    function pollGamepadModal() {
+      if (!gamepadModal.classList.contains('active')) return;
+      const pad = getActivePad();
+      if (!pad) {
+        gpBrandName.textContent = `${gpActivePlayer + 1}P 未检测到手柄`;
+        gpRawName.textContent = '请连接手柄或按下任意按键激活';
+        gpAxisLeft.textContent = 'X: 0.00 | Y: 0.00';
+        gpAxisRight.textContent = 'X: 0.00 | Y: 0.00';
+        document.querySelectorAll('.gp-badge').forEach((b) => { b.style.background = '#0d0e12'; b.style.color = '#cbd5e1'; b.style.borderColor = '#262936'; });
+      } else {
+        const brand = detectGamepadBrand(pad.id);
+        const isSony = brand.includes('PlayStation');
+        gpBrandName.textContent = `${gpActivePlayer + 1}P 手柄品牌: ${brand}`;
+        gpRawName.textContent = `设备 ID: ${pad.id} (映射: ${pad.mapping || 'standard'})`;
+        const lx = pad.axes[0] !== undefined ? pad.axes[0].toFixed(2) : '0.00';
+        const ly = pad.axes[1] !== undefined ? pad.axes[1].toFixed(2) : '0.00';
+        const rx = pad.axes[2] !== undefined ? pad.axes[2].toFixed(2) : '0.00';
+        const ry = pad.axes[3] !== undefined ? pad.axes[3].toFixed(2) : '0.00';
+        gpAxisLeft.textContent = `X: ${lx} | Y: ${ly}`;
+        gpAxisRight.textContent = `X: ${rx} | Y: ${ry}`;
+        GP_BUTTON_ORDER.forEach((btnKey) => {
+          const el = document.getElementById(`gp-b-${btnKey}`);
+          if (!el) return;
+          if (isSony) {
+            if (btnKey === 'A') el.textContent = '✕ (Cross)';
+            else if (btnKey === 'B') el.textContent = '○ (Circle)';
+            else if (btnKey === 'X') el.textContent = '□ (Square)';
+            else if (btnKey === 'Y') el.textContent = '△ (Triangle)';
+            else el.textContent = btnKey;
+          } else {
+            el.textContent = btnKey;
+          }
+          const idx = GP_STANDARD_INDICES[btnKey];
+          const isPressed = pad.buttons[idx] && pad.buttons[idx].pressed;
+          if (isPressed) {
+            el.style.background = '#0284c7';
+            el.style.color = '#ffffff';
+            el.style.borderColor = '#38bdf8';
+          } else {
+            el.style.background = '#0d0e12';
+            el.style.color = '#cbd5e1';
+            el.style.borderColor = '#262936';
+          }
+        });
+      }
+      gpPollRaf = requestAnimationFrame(pollGamepadModal);
+    }
+
+    function initGamepadTesterGrid() {
+      gpBtnGrid.innerHTML = '';
+      GP_BUTTON_ORDER.forEach((btnKey) => {
+        const badge = document.createElement('div');
+        badge.id = `gp-b-${btnKey}`;
+        badge.className = 'gp-badge';
+        badge.style.padding = '6px 4px';
+        badge.style.textAlign = 'center';
+        badge.style.borderRadius = '4px';
+        badge.style.border = '1px solid #262936';
+        badge.style.background = '#0d0e12';
+        badge.style.fontSize = '11px';
+        badge.style.fontFamily = 'monospace';
+        badge.textContent = btnKey;
+        gpBtnGrid.appendChild(badge);
+      });
+    }
+
+    btnGamepad.addEventListener('click', () => {
+      initGamepadTesterGrid();
+      gamepadModal.classList.add('active');
+      if (gpPollRaf) cancelAnimationFrame(gpPollRaf);
+      gpPollRaf = requestAnimationFrame(pollGamepadModal);
+    });
+
+    document.getElementById('gamepad-modal-close').addEventListener('click', () => {
+      gamepadModal.classList.remove('active');
+      if (gpPollRaf) cancelAnimationFrame(gpPollRaf);
+    });
+
+    gpTabP1.addEventListener('click', () => {
+      gpActivePlayer = 0;
+      gpTabP1.classList.add('active');
+      gpTabP2.classList.remove('active');
+    });
+    gpTabP2.addEventListener('click', () => {
+      gpActivePlayer = 1;
+      gpTabP2.classList.add('active');
+      gpTabP1.classList.remove('active');
+    });
+
+    document.getElementById('btn-gp-vibrate').addEventListener('click', () => {
+      const pad = getActivePad();
+      if (pad?.vibrationActuator) {
+        pad.vibrationActuator.playEffect('dual-rumble', { startDelay: 0, duration: 250, weakMagnitude: 0.7, strongMagnitude: 0.7 });
+        appendLog('info', `已触发 ${gpActivePlayer + 1}P 手柄震动`);
+      } else {
+        appendLog('info', '当前手柄或浏览器环境不支持震动');
+      }
+    });
+
+    window.addEventListener('gamepadconnected', (e) => {
+      updateGamepadTopBarStatus();
+      appendLog('info', `手柄已连接: ${e.gamepad.id} (索引: ${e.gamepad.index})`);
+    });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      updateGamepadTopBarStatus();
+      appendLog('info', `手柄已断开: ${e.gamepad.id}`);
+    });
+    updateGamepadTopBarStatus();
+
+    const MAX_LOG_LINES = 300;
+    function appendLog(level, msg) {
+      const key = `${level}|${msg}`;
+      const tail = logEl.lastElementChild;
+      if (tail && tail.dataset.logKey === key) {
+        // 和上一条完全相同（典型：卡带的 onUpdate 每帧抛同一个异常）→ 只累加次数，不再新增节点，也不重复上报主进程
+        const repeat = (Number(tail.dataset.logRepeat) || 1) + 1;
+        tail.dataset.logRepeat = String(repeat);
+        tail.querySelector('.log-repeat').textContent = `×${repeat} `;
+        logEl.scrollTop = logEl.scrollHeight;
+        return;
+      }
+      const div = document.createElement('div');
+      div.style.color = level === 'error' ? '#fb7185' : '#cbd5e1';
+      div.dataset.logKey = key;
+      const repeat = document.createElement('span');
+      repeat.className = 'log-repeat';
+      div.appendChild(repeat);
+      div.appendChild(document.createTextNode(`[${new Date().toLocaleTimeString()}] ${msg}`));
+      logEl.appendChild(div);
+      // 控制台最多保留 300 条，避免长时间运行后 DOM 无限增长
+      while (logEl.children.length > MAX_LOG_LINES) logEl.firstElementChild.remove();
+      logEl.scrollTop = logEl.scrollHeight;
+      void bridge?.workbench.pushLog(level, msg);
+    }
+
+    async function refreshTree() {
+      const info = await bridge?.workbench.getTree();
+      if (!info) return;
+      document.getElementById('proj-name').textContent = info.projectDir.split(/[\\/]/).pop() || '工程目录';
+      treeEl.innerHTML = '';
+      for (const f of info.files) {
+        const item = document.createElement('div');
+        item.className = 'file-item';
+        item.textContent = f;
+        item.onclick = async () => {
+          const text = await bridge.workbench.readFile(f);
+          appendLog('info', `预览 ${f} (${text.length} 字符)`);
+        };
+        treeEl.appendChild(item);
+      }
+    }
+
+    // 当前卡带一起插入的扩展包；热重载、重新编译时沿用，避免刷新一次 DLC 就掉了
+    let mountedExtras = [];
+    // remembered 为 true 表示「这次的扩展包是沿用上一张卡带的」；万一新卡带用不上它们，就不带扩展包再挂一次
+    async function mountBytes(bytes, extras = mountedExtras, remembered = true) {
+      try {
+        const manifest = await player.mount(new Uint8Array(bytes), extras);
+        mountedExtras = extras;
+        appendLog('info', `已加载卡带: ${manifest.name} (v${manifest.version})`);
+        applyTheme(userActiveTheme, false);
+        if (allowCardTheme && typeof player.readMountedAssetText === 'function') {
+          try {
+            const raw = await player.readMountedAssetText('assets/vnesr-theme.json');
+            if (raw) {
+              const cardTheme = JSON.parse(raw);
+              if (cardTheme.vars) {
+                applyTheme({ ...cardTheme, name: `${cardTheme.name || '限定主题'} (卡带限定)` }, false);
+                appendLog('info', `[主题] 已应用卡带限定主题: ${cardTheme.name || '限定主题'}`);
+              }
+            }
+          } catch (tErr) {
+            appendLog('error', `读取卡带限定主题失败: ${tErr?.message || tErr}`);
+          }
+        }
+      } catch (err) {
+        // 加载途中用户弹出或换了卡带：本次挂载被取消，不算错误
+        if (err instanceof MountCancelledError) return;
+        // 沿用来的扩展包不适用于这张卡带（典型：插入过带扩展包的成品卡带，回来点「编译并热重载」跑自己的工程）：不带扩展包再挂一次
+        if (remembered && extras.length > 0) {
+          appendLog('info', `扩展包不适用于这张卡带，改为不带扩展包加载（${err instanceof Error ? err.message : String(err)}）`);
+          return mountBytes(bytes, [], false);
+        }
+        appendLog('error', err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    document.getElementById('btn-mode').addEventListener('click', (e) => {
+      const isPlayer = document.body.classList.toggle('player-mode');
+      e.target.textContent = isPlayer ? '切换至工作台模式' : '切换至玩家模式';
+    });
+
+    document.getElementById('btn-open-dir').addEventListener('click', async () => {
+      await bridge?.workbench.selectProject();
+      await refreshTree();
+    });
+
+    document.getElementById('btn-run-project').addEventListener('click', async () => {
+      try {
+        const bytes = await bridge?.workbench.compileCard();
+        if (bytes) await mountBytes(bytes);
+      } catch (err) {
+        appendLog('error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    document.getElementById('card-file').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files ?? []);
+      // 扩展包既可能是 xxx.extracard，也可能是 xxx.extracard.zip；先认扩展包，剩下的才当主卡带
+      const isExtraCard = (f) => /\.extracard(\.zip)?$/i.test(f.name);
+      const cardFile = files.find((f) => !isExtraCard(f) && /\.(card|zip)$/i.test(f.name));
+      const extraFiles = files.filter(isExtraCard);
+      if (cardFile) await mountBytes(await cardFile.arrayBuffer(), await Promise.all(extraFiles.map((f) => f.arrayBuffer())), false);
+      e.target.value = '';
+    });
+
+    if (bridge) {
+      let currentMcpEndpoint = 'http://127.0.0.1:3900/mcp';
+      const mcpModal = document.getElementById('mcp-modal');
+      const mcpModalEndpoint = document.getElementById('mcp-modal-endpoint');
+      const mcpConfigPreview = document.getElementById('mcp-config-preview');
+      function renderMcpConfigPreview(endpoint) {
+        const cfg = { mcpServers: { vnesr_pc: { url: endpoint, type: 'streamable-http' } } };
+        if (mcpConfigPreview) mcpConfigPreview.textContent = JSON.stringify(cfg, null, 2);
+      }
+      renderMcpConfigPreview(currentMcpEndpoint);
+      bridge.workbench.getMcpUrl().then((url) => {
+        // 主进程只有在 3900 端口真正监听成功后才返回地址；返回 null 表示端口被占用、MCP 不可用
+        if (url) {
+          currentMcpEndpoint = url;
+          mcpEl.textContent = `MCP 在线: ${url}`;
+          mcpEl.title = '';
+          mcpEl.style.color = '';
+          mcpEl.style.borderColor = '';
+        } else {
+          mcpEl.textContent = 'MCP 离线: 端口 3900 被占用';
+          mcpEl.title = '本机的 MCP 服务没有启动成功（通常是开了多个 VNESR_PC，或 3900 端口被其他程序占用）。关闭占用端口的程序后重启本程序即可恢复。';
+          mcpEl.style.color = '#fb7185';
+          mcpEl.style.borderColor = 'rgba(251,113,133,0.5)';
+        }
+        if (mcpModalEndpoint) mcpModalEndpoint.textContent = currentMcpEndpoint;
+        renderMcpConfigPreview(currentMcpEndpoint);
+      }).catch(() => {});
+      mcpEl?.addEventListener('click', () => { mcpModal?.classList.add('active'); });
+      document.getElementById('mcp-modal-close')?.addEventListener('click', () => { mcpModal?.classList.remove('active'); });
+      document.getElementById('btn-mcp-copy-skill')?.addEventListener('click', async () => {
+        try {
+          let skillMarkdown = '';
+          if (typeof bridge?.workbench?.getMcpSkill === 'function') {
+            // 主进程返回的是 { httpConfig, stdioConfig, skillMarkdown }，要复制的是里面的 skillMarkdown 字符串
+            const skill = await bridge.workbench.getMcpSkill();
+            skillMarkdown = typeof skill === 'string' ? skill : skill?.skillMarkdown ?? '';
+            if (!skillMarkdown) throw new Error('主进程没有返回 Skill 文本');
+          } else {
+            skillMarkdown = `# VNESR_PC MCP Self-Configuration Skill\n\nActive Endpoint: ${currentMcpEndpoint}\n\nAdd this to your MCP configuration:\n\`\`\`json\n{\n  "mcpServers": {\n    "vnesr_pc": {\n      "url": "${currentMcpEndpoint}",\n      "type": "streamable-http"\n    }\n  }\n}\n\`\`\``;
+          }
+          await navigator.clipboard.writeText(skillMarkdown);
+          appendLog('info', '[MCP] 已复制 AI 自配置 Skill，可直接粘贴给 Cursor / Claude / Gemini');
+        } catch (err) {
+          appendLog('error', `复制 AI Skill 失败: ${err?.message || err}`);
+        }
+      });
+      document.getElementById('btn-mcp-export-config')?.addEventListener('click', async () => {
+        try {
+          if (typeof bridge?.workbench?.exportMcpConfig === 'function') {
+            const outPath = await bridge.workbench.exportMcpConfig();
+            appendLog('info', `[MCP] 已导出配置文件至: ${outPath || 'mcp.json'}`);
+          } else {
+            const blob = new Blob([JSON.stringify({ mcpServers: { vnesr_pc: { url: currentMcpEndpoint, type: 'streamable-http' } } }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'vnesr-mcp.json';
+            a.click();
+            appendLog('info', '[MCP] 已导出配置文件至: vnesr-mcp.json');
+          }
+        } catch (err) {
+          appendLog('error', `导出 MCP 配置失败: ${err?.message || err}`);
+        }
+      });
+      bridge.workbench.onHotReload((bytes) => void mountBytes(bytes));
+      bridge.workbench.onTreeUpdated(() => void refreshTree());
+      bridge.workbench.onRequestCanvasRect(() => { const r = canvas.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height)) }; });
+      void refreshTree();
+      btnNet.addEventListener('click', () => { netModal.classList.add('active'); });
+      document.getElementById('modal-close').addEventListener('click', () => { netModal.classList.remove('active'); });
+      document.getElementById('btn-net-host').addEventListener('click', async () => {
+        try {
+          const res = await bridge?.net?.host(3901);
+          netIsConnected = true;
+          netIsHost = true;
+          netLocalIndex = 0;
+          netPeerCount = res?.peerCount || 1;
+          updateNetStatusUI();
+          const ips = res?.ips?.length ? res.ips.join(', ') : '127.0.0.1';
+          hostAddrInfo.style.display = 'block';
+          hostAddrInfo.innerHTML = `房间已就绪！<br>局域网/Tailscale/ZeroTier IP: <b>${ips}</b><br>端口: <b>3901</b>`;
+          appendLog('info', `已创建房间 (端口 3901)`);
+        } catch (err) {
+          appendLog('error', `创建房间失败: ${err?.message || err}`);
+        }
+      });
+      document.getElementById('btn-net-join').addEventListener('click', async () => {
+        const val = document.getElementById('input-join-addr').value.trim();
+        const [host, portStr] = val.split(':');
+        const port = parseInt(portStr || '3901', 10);
+        try {
+          const res = await bridge?.net?.join(host || '127.0.0.1', port);
+          netIsConnected = true;
+          netIsHost = false;
+          netLocalIndex = res?.localPlayerIndex ?? 1;
+          netPeerCount = res?.peerCount || 2;
+          updateNetStatusUI();
+          appendLog('info', `已加入房间: ${host}:${port} (${netLocalIndex + 1}P)`);
+          netModal.classList.remove('active');
+        } catch (err) {
+          appendLog('error', `加入房间失败: ${err?.message || err}`);
+        }
+      });
+      document.getElementById('btn-net-leave').addEventListener('click', async () => {
+        await bridge?.net?.leave();
+        netIsConnected = false;
+        netIsHost = false;
+        netLocalIndex = 0;
+        netPeerCount = 1;
+        hostAddrInfo.style.display = 'none';
+        updateNetStatusUI();
+        appendLog('info', '已断开联机');
+      });
+      bridge.net?.onPeerChange((peerCount) => {
+        netPeerCount = peerCount;
+        updateNetStatusUI();
+        peerChangeCbs.forEach((cb) => cb(peerCount));
+      });
+      bridge.net?.onMessage((fromIndex, data) => {
+        messageCbs.forEach((cb) => cb(fromIndex, data));
+      });
+      bridge.net?.onClosed(() => {
+        netIsConnected = false;
+        netIsHost = false;
+        netLocalIndex = 0;
+        netPeerCount = 1;
+        hostAddrInfo.style.display = 'none';
+        updateNetStatusUI();
+        appendLog('info', '与房主的连接已断开，已退出房间');
+        peerChangeCbs.forEach((cb) => cb(1));
+      });
+    }
+
+    const THEME_PRESETS = {
+      dark: {
+        name: '暗夜赛博 (默认)',
+        author: '官方',
+        vars: {
+          '--bg-root': '#0d0e12',
+          '--bg-panel': '#14161f',
+          '--bg-elevated': '#1f2937',
+          '--border': '#262936',
+          '--text-main': '#e5e7eb',
+          '--text-muted': '#9ca3af',
+          '--accent': '#38bdf8',
+          '--green': '#4ade80',
+          '--rose': '#fb7185',
+          '--bezel-border': '#38bdf8'
+        },
+        bezelBorder: '#38bdf8'
+      },
+      famicom: {
+        name: 'Famicom 1983 (红白机经典)',
+        author: '官方',
+        vars: {
+          '--bg-root': '#f5f0e6',
+          '--bg-panel': '#ebe3d5',
+          '--bg-elevated': '#dfd5c3',
+          '--border': '#c4b69e',
+          '--text-main': '#29201b',
+          '--text-muted': '#6e5d50',
+          '--accent': '#b91c1c',
+          '--green': '#15803d',
+          '--rose': '#dc2626',
+          '--bezel-border': '#b91c1c'
+        },
+        bezelBorder: '#b91c1c'
+      },
+      gameboy: {
+        name: 'GameBoy 豆绿',
+        author: '官方',
+        vars: {
+          '--bg-root': '#1c2419',
+          '--bg-panel': '#253021',
+          '--bg-elevated': '#2f3d29',
+          '--border': '#43573b',
+          '--text-main': '#d8e8c8',
+          '--text-muted': '#9ab386',
+          '--accent': '#8bac0f',
+          '--green': '#9bbc0f',
+          '--rose': '#e06c75',
+          '--bezel-border': '#43573b'
+        },
+        bezelBorder: '#43573b'
+      }
+    };
+    let userActiveTheme = THEME_PRESETS.dark;
+    let allowCardTheme = localStorage.getItem('vnesr_allow_card_theme') === 'true';
+
+    function applyTheme(themeObj, save = true) {
+      if (!themeObj || !themeObj.vars) return;
+      Object.entries(themeObj.vars).forEach(([k, v]) => {
+        document.documentElement.style.setProperty(k, v);
+      });
+      const bezelColor = themeObj.bezelBorder || themeObj.vars['--bezel-border'];
+      if (bezelColor) {
+        document.documentElement.style.setProperty('--bezel-border', bezelColor);
+        const bezels = document.querySelectorAll('.crt-bezel');
+        bezels.forEach((el) => { el.style.borderColor = bezelColor; });
+      }
+      if (typeof themeObj.crtDefault === 'boolean' && typeof player.toggleCrtFilter === 'function') {
+        player.toggleCrtFilter(themeObj.crtDefault);
+      }
+      if (themeObj.name && themeObj.name.includes('(卡带限定)')) {
+        document.documentElement.classList.add('has-card-theme');
+      } else {
+        document.documentElement.classList.remove('has-card-theme');
+      }
+      const nameEl = document.getElementById('theme-current-name');
+      const authorEl = document.getElementById('theme-current-author');
+      if (nameEl) nameEl.textContent = themeObj.name || '自定义主题';
+      if (authorEl) authorEl.textContent = themeObj.author ? `作者: ${themeObj.author}` : '';
+      if (save) {
+        try {
+          userActiveTheme = themeObj;
+          localStorage.setItem('vnesr_active_theme', JSON.stringify(themeObj));
+        } catch (e) {}
+      }
+      appendLog('info', `已应用主题: ${themeObj.name || '自定义主题'}`);
+    }
+
+    try {
+      const savedThemeStr = localStorage.getItem('vnesr_active_theme');
+      if (savedThemeStr) {
+        userActiveTheme = JSON.parse(savedThemeStr);
+        applyTheme(userActiveTheme, false);
+      }
+    } catch (e) {}
+
+    const btnTheme = document.getElementById('btn-theme');
+    const themeModal = document.getElementById('theme-modal');
+    btnTheme?.addEventListener('click', () => { themeModal?.classList.add('active'); });
+    document.getElementById('theme-modal-close')?.addEventListener('click', () => { themeModal?.classList.remove('active'); });
+    const chkCardTheme = document.getElementById('chk-card-theme');
+    if (chkCardTheme) {
+      chkCardTheme.checked = allowCardTheme;
+      chkCardTheme.addEventListener('change', async (e) => {
+        allowCardTheme = e.target.checked;
+        try { localStorage.setItem('vnesr_allow_card_theme', allowCardTheme ? 'true' : 'false'); } catch (err) {}
+        if (!allowCardTheme) {
+          applyTheme(userActiveTheme, false);
+        } else if (typeof player.readMountedAssetText === 'function') {
+          try {
+            const raw = await player.readMountedAssetText('assets/vnesr-theme.json');
+            if (raw) {
+              const themeJson = JSON.parse(raw);
+              if (themeJson.vars) {
+                applyTheme({ ...themeJson, name: `${themeJson.name || '限定主题'} (卡带限定)` }, false);
+                appendLog('info', `[主题] 已应用卡带限定主题: ${themeJson.name || '限定主题'}`);
+              }
+            }
+          } catch (e) {}
+        }
+      });
+    }
+    const btnEject = document.getElementById('btn-eject');
+    btnEject?.addEventListener('click', () => {
+      if (typeof player.eject === 'function') player.eject();
+      applyTheme(userActiveTheme, false);
+      appendLog('info', '卡带已弹出，已还原主机主题');
+    });
+    document.querySelectorAll('.theme-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-preset');
+        if (THEME_PRESETS[key]) applyTheme(THEME_PRESETS[key], true);
+      });
+    });
+    document.getElementById('theme-file')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const json = JSON.parse(await f.text());
+        if (!json.vars || typeof json.vars !== 'object') throw new Error('主题格式不正确，缺少 vars 属性');
+        applyTheme(json, true);
+      } catch (err) {
+        appendLog('error', `导入主题失败: ${err?.message || err}`);
+      }
+      e.target.value = '';
+    });
+
+    const btnHgeView = document.getElementById('btn-hge-view');
+    const hgePanel = document.getElementById('hge-panel');
+    const hgeFrame = document.getElementById('hge-frame');
+    const hgeEmpty = document.getElementById('hge-empty');
+    const hgeBpNameInput = document.getElementById('hge-bp-name');
+    const btnHgeSync = document.getElementById('btn-hge-sync');
+    let hgeLoaded = false;
+
+    btnHgeView?.addEventListener('click', async () => {
+      const isHidden = hgePanel.style.display === 'none';
+        if (trackerPanel) trackerPanel.style.display = 'none';
+        if (btnTrackerView) btnTrackerView.textContent = '音轨编辑器';
+        stopTrackerPlay();
+      if (isHidden) {
+        hgePanel.style.display = 'flex';
+        btnHgeView.textContent = '返回游戏画布';
+        void refreshHgeBlueprintList();
+        if (!hgeLoaded && bridge?.workbench?.getHgeUrl) {
+          try {
+            const url = await bridge.workbench.getHgeUrl();
+            if (url) {
+              hgeFrame.src = url;
+              hgeFrame.style.display = 'block';
+              hgeEmpty.style.display = 'none';
+              hgeLoaded = true;
+            } else {
+              hgeFrame.style.display = 'none';
+              hgeEmpty.style.display = 'flex';
+            }
+          } catch (e) {
+            hgeFrame.style.display = 'none';
+            hgeEmpty.style.display = 'flex';
+          }
+        }
+      } else {
+        hgePanel.style.display = 'none';
+        btnHgeView.textContent = 'HGE 编辑器';
+      }
+    });
+
+    async function doSaveHgeBlueprint(content) {
+      const bpName = (hgeBpNameInput?.value?.trim() || 'world').replace(/\.json$/i, '');
+      const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+      try {
+        let savedPath = `assets/maps/${bpName}.json`;
+        if (bridge?.workbench?.saveHexGenBlueprint) {
+          // 主进程返回实际落盘的相对路径（后缀是 .hexgen.json），日志按它来写
+          savedPath = await bridge.workbench.saveHexGenBlueprint(bpName, text);
+        } else {
+          await bridge?.workbench.writeFile(savedPath, text);
+        }
+        await refreshTree();
+        appendLog('info', `[HGE] 蓝图已成功落地到卡带: ${savedPath}`);
+        return savedPath;
+      } catch (err) {
+        appendLog('error', `保存 HGE 蓝图失败: ${err?.message || err}`);
+      }
+    }
+
+    document.getElementById('hge-json-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        await doSaveHgeBlueprint(text);
+      } catch (err) {
+        appendLog('error', `读取 HGE 蓝图文件失败: ${err?.message || err}`);
+      }
+      e.target.value = '';
+    });
+
+    // HexGenEditor 本体一行不改。取蓝图时直接驱动它自己「导出」弹窗里的控件：
+    // 点它的导出按钮 → 读弹窗文本框里的配方 JSON → 关掉弹窗，和用户手动点「导出」走的是同一条代码。
+    function getHgeDocument() {
+      const doc = hgeFrame?.contentDocument;
+      if (!doc || doc.readyState !== 'complete' || !doc.getElementById('exportBtn')) {
+        throw new Error('HGE 编辑器还没加载好（没有构建产物，或者还在加载中）');
+      }
+      return doc;
+    }
+
+    function requestBlueprintFromHge() {
+      const doc = getHgeDocument();
+      doc.getElementById('exportBtn').click();
+      const text = doc.getElementById('exportJsonArea').value;
+      doc.getElementById('closeModalBtn').click();
+      if (!text) throw new Error('HGE 没有给出蓝图 JSON');
+      const recipe = JSON.parse(text);
+      if (!Array.isArray(recipe.n) || recipe.n.length === 0 || !Array.isArray(recipe.w)) {
+        throw new Error('HGE 里当前的蓝图是空的（没有节点），先在编辑器里连好节点再落地');
+      }
+      return recipe;
+    }
+
+    // 把工程里的一份蓝图装回 HGE，走它自己的「导入」逻辑。
+    // HGE 的导入只恢复节点、连线、种子和分辨率，不恢复管线类型，所以这里先替用户把管线切过去。
+    function loadBlueprintIntoHge(text) {
+      const doc = getHgeDocument();
+      const PIPELINE_OF = { P1: 'p1_2d', P2: 'p2_3d_surface', P3: 'p3_side', P4: 'p4_3d_voxel' };
+      let pipeline = 'p1_2d';
+      try {
+        const profile = String((JSON.parse(text) || {}).profile || 'p1_2d');
+        pipeline = PIPELINE_OF[profile] || profile;
+      } catch {
+        throw new Error('这份蓝图不是合法的 JSON');
+      }
+      const select = doc.getElementById('pipelineSelect');
+      if (select && select.value !== pipeline && [...select.options].some((o) => o.value === pipeline)) {
+        select.value = pipeline;
+        // 切管线时 HGE 会载入该管线的预设，下一步的导入会把它覆盖掉
+        select.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+      }
+      doc.getElementById('importJsonArea').value = text;
+      doc.getElementById('confirmImportBtn').click();
+      const errBox = doc.getElementById('importError');
+      if (errBox && !errBox.classList.contains('hidden')) {
+        throw new Error(`HGE 没能载入这份蓝图：${errBox.textContent}`);
+      }
+    }
+
+    // 下拉框里列出工程 assets/maps/ 下已有的蓝图
+    async function refreshHgeBlueprintList() {
+      const select = document.getElementById('hge-bp-source');
+      if (!select) return;
+      const info = await bridge?.workbench.getTree();
+      const files = (info?.files || []).filter((f) => f.startsWith('assets/maps/') && f.endsWith('.hexgen.json')).sort();
+      const current = select.value;
+      select.innerHTML = '';
+      if (files.length === 0) select.appendChild(new Option('（工程里还没有蓝图）', ''));
+      for (const f of files) select.appendChild(new Option(f.replace(/^assets\/maps\//, ''), f));
+      select.value = files.includes(current) ? current : (files[0] || '');
+    }
+
+    // 面板铺满窗口后控制台日志被盖住了，操作结果显示在面板标题栏里
+    function showHgeStatus(text, isError = false) {
+      const el = document.getElementById('hge-status');
+      if (!el) return;
+      el.textContent = text;
+      el.style.color = isError ? 'var(--rose)' : 'var(--green)';
+    }
+
+    btnHgeSync?.addEventListener('click', async () => {
+      try {
+        const savedPath = await doSaveHgeBlueprint(requestBlueprintFromHge());
+        await refreshHgeBlueprintList();
+        showHgeStatus(`已落地：${savedPath}`);
+      } catch (err) {
+        showHgeStatus(`落地失败：${err?.message || err}`, true);
+        appendLog('error', `从 HGE 同步蓝图失败: ${err?.message || err}`);
+      }
+    });
+
+    document.getElementById('btn-hge-load')?.addEventListener('click', async () => {
+      const rel = document.getElementById('hge-bp-source')?.value;
+      if (!rel) {
+        showHgeStatus('工程里还没有蓝图，先在 HGE 里做一个并「一键落地」', true);
+        appendLog('error', '工程 assets/maps/ 里还没有蓝图，先在 HGE 里做一个并「一键落地」');
+        return;
+      }
+      try {
+        loadBlueprintIntoHge(await bridge.workbench.readFile(rel));
+        showHgeStatus(`已载入：${rel}`);
+        appendLog('info', `[HGE] 已把 ${rel} 载入编辑器`);
+      } catch (err) {
+        showHgeStatus(`载入失败：${err?.message || err}`, true);
+        appendLog('error', `载入 HGE 失败: ${err?.message || err}`);
+      }
+    });
+
+    document.getElementById('btn-hge-back')?.addEventListener('click', () => btnHgeView?.click());
+
+    // 兼容留口：以后的 HGE 如果主动发来蓝图也接得住，但只认来自 HGE 这个 iframe 的消息
+    window.addEventListener('message', async (e) => {
+      if (e.source !== hgeFrame?.contentWindow) return;
+      if (e.data?.type === 'hexgen-export-blueprint' && e.data.blueprint) {
+        await doSaveHgeBlueprint(e.data.blueprint);
+      }
+    });
+
+    const btnTrackerView = document.getElementById('btn-tracker-view');
+    const trackerPanel = document.getElementById('tracker-panel');
+    const trkNameInput = document.getElementById('trk-name');
+    const trkBpmInput = document.getElementById('trk-bpm');
+    const trkChannelSelect = document.getElementById('trk-channel');
+    const btnTrkPlay = document.getElementById('trk-play');
+    const btnTrkPreset = document.getElementById('trk-preset');
+    const btnTrkClear = document.getElementById('trk-clear');
+    const btnTrkSave = document.getElementById('trk-save');
+    const trkGridEl = document.getElementById('trk-grid');
+
+    const TRACK_STEPS = 32;
+    const NOTE_NAMES = ['---', 'C-3', 'C#3', 'D-3', 'D#3', 'E-3', 'F-3', 'F#3', 'G-3', 'G#3', 'A-3', 'A#3', 'B-3', 'C-4', 'C#4', 'D-4', 'D#4', 'E-4', 'F-4', 'F#4', 'G-4', 'G#4', 'A-4', 'A#4', 'B-4', 'C-5', 'D-5', 'E-5', 'G-5'];
+    const NOTE_FREQS = {
+      'C-3': 130.81, 'C#3': 138.59, 'D-3': 146.83, 'D#3': 155.56, 'E-3': 164.81, 'F-3': 174.61, 'F#3': 185.00, 'G-3': 196.00, 'G#3': 207.65, 'A-3': 220.00, 'A#3': 233.08, 'B-3': 246.94,
+      'C-4': 261.63, 'C#4': 277.18, 'D-4': 293.66, 'D#4': 311.13, 'E-4': 329.63, 'F-4': 349.23, 'F#4': 369.99, 'G-4': 392.00, 'G#4': 415.30, 'A-4': 440.00, 'A#4': 466.16, 'B-4': 493.88,
+      'C-5': 523.25, 'D-5': 587.33, 'E-5': 659.25, 'G-5': 783.99
+    };
+
+    const trackerChannelsData = {
+      ch1: Array(TRACK_STEPS).fill('---'),
+      ch2: Array(TRACK_STEPS).fill('---'),
+      ch3: Array(TRACK_STEPS).fill('---'),
+      ch4: Array(TRACK_STEPS).fill('---')
+    };
+
+    let trkAudioCtx = null;
+    let trkPlayTimer = null;
+    let trkCurrentStep = -1;
+
+    function renderTrackerGrid() {
+      if (!trkGridEl) return;
+      trkGridEl.innerHTML = '';
+      const curCh = trkChannelSelect.value;
+      const notes = trackerChannelsData[curCh];
+      for (let i = 0; i < TRACK_STEPS; i++) {
+        const row = document.createElement('div');
+        row.id = `trk-row-${i}`;
+        row.style.display = 'flex';
+        row.style.alignItems = 'center';
+        row.style.gap = '12px';
+        row.style.padding = '4px 10px';
+        row.style.background = i % 4 === 0 ? 'var(--bg-elevated)' : 'var(--bg-panel)';
+        row.style.borderRadius = '4px';
+        row.style.border = '1px solid var(--border)';
+        const idxSpan = document.createElement('span');
+        idxSpan.style.fontFamily = 'monospace';
+        idxSpan.style.fontSize = '12px';
+        idxSpan.style.color = 'var(--text-muted)';
+        idxSpan.style.width = '32px';
+        idxSpan.textContent = String(i).padStart(2, '0');
+        const select = document.createElement('select');
+        select.className = 'modal-input';
+        select.style.width = '100px';
+        select.style.margin = '0';
+        select.style.padding = '3px 6px';
+        NOTE_NAMES.forEach((note) => {
+          const opt = document.createElement('option');
+          opt.value = note;
+          opt.textContent = note;
+          select.appendChild(opt);
+        });
+        select.value = notes[i] || '---';
+        select.onchange = (e) => {
+          notes[i] = e.target.value;
+          if (e.target.value !== '---') trkPreviewTone(curCh, e.target.value, 0.15);
+        };
+        row.appendChild(idxSpan);
+        row.appendChild(select);
+        trkGridEl.appendChild(row);
+      }
+    }
+
+    function trkPreviewTone(ch, note, dur = 0.12) {
+      if (note === '---') return;
+      try {
+        if (!trkAudioCtx) trkAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (trkAudioCtx.state === 'suspended') trkAudioCtx.resume();
+                const freq = NOTE_FREQS[note] || 440;
+        const now = trkAudioCtx.currentTime;
+        if (ch === 'ch4') {
+          const bufferSize = Math.max(1, Math.floor(trkAudioCtx.sampleRate * dur));
+          const buffer = trkAudioCtx.createBuffer(1, bufferSize, trkAudioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+          const noise = trkAudioCtx.createBufferSource();
+          noise.buffer = buffer;
+          const gain = trkAudioCtx.createGain();
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          noise.connect(gain);
+          gain.connect(trkAudioCtx.destination);
+          noise.start(now);
+          return;
+        }
+        const osc = trkAudioCtx.createOscillator();
+        const gain = trkAudioCtx.createGain();
+        osc.type = ch === 'ch3' ? 'triangle' : 'square';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(ch === 'ch3' ? 0.35 : 0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(trkAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      } catch (e) {}
+    }
+
+    function stopTrackerPlay() {
+      if (trkPlayTimer) {
+        clearInterval(trkPlayTimer);
+        trkPlayTimer = null;
+      }
+      if (trkCurrentStep >= 0) {
+        const row = document.getElementById(`trk-row-${trkCurrentStep}`);
+        if (row) row.style.borderColor = 'var(--border)';
+      }
+      trkCurrentStep = -1;
+      if (btnTrkPlay) btnTrkPlay.textContent = '试听 / 停止';
+    }
+
+    function startTrackerPlay() {
+      stopTrackerPlay();
+      const bpm = Math.max(40, Math.min(300, parseInt(trkBpmInput?.value || '130', 10)));
+      const stepDuration = (60 / bpm) / 4;
+      let step = 0;
+      if (btnTrkPlay) btnTrkPlay.textContent = '停止';
+      trkPlayTimer = setInterval(() => {
+        if (trkCurrentStep >= 0) {
+          const prevRow = document.getElementById(`trk-row-${trkCurrentStep}`);
+          if (prevRow) prevRow.style.borderColor = 'var(--border)';
+        }
+        trkCurrentStep = step;
+        const curRow = document.getElementById(`trk-row-${trkCurrentStep}`);
+        if (curRow) curRow.style.borderColor = 'var(--accent)';
+        ['ch1', 'ch2', 'ch3', 'ch4'].forEach((ch) => {
+          const note = trackerChannelsData[ch][step];
+          if (note && note !== '---') trkPreviewTone(ch, note, stepDuration * 0.9);
+        });
+        step = (step + 1) % TRACK_STEPS;
+      }, stepDuration * 1000);
+    }
+
+    btnTrackerView?.addEventListener('click', () => {
+      const isHidden = trackerPanel.style.display === 'none';
+      if (isHidden) {
+        if (hgePanel) hgePanel.style.display = 'none';
+        if (btnHgeView) btnHgeView.textContent = 'HGE 编辑器';
+        trackerPanel.style.display = 'flex';
+        btnTrackerView.textContent = '返回游戏画布';
+        renderTrackerGrid();
+      } else {
+        trackerPanel.style.display = 'none';
+        btnTrackerView.textContent = '音轨编辑器';
+        stopTrackerPlay();
+      }
+    });
+
+    trkChannelSelect?.addEventListener('change', () => { renderTrackerGrid(); });
+
+    btnTrkPlay?.addEventListener('click', () => {
+      if (trkPlayTimer) stopTrackerPlay();
+      else startTrackerPlay();
+    });
+
+    btnTrkPreset?.addEventListener('click', () => {
+      trackerChannelsData.ch1 = ['C-4', '---', 'E-4', '---', 'G-4', '---', 'C-5', '---', 'A-4', '---', 'F-4', '---', 'G-4', '---', 'E-4', '---', 'C-4', '---', 'E-4', '---', 'G-4', '---', 'E-4', '---', 'D-4', '---', 'F-4', '---', 'C-4', '---', '---', '---'];
+      trackerChannelsData.ch2 = ['---', '---', 'C-4', '---', '---', '---', 'E-4', '---', '---', '---', 'D-4', '---', '---', '---', 'C-4', '---', '---', '---', 'C-4', '---', '---', '---', 'C-4', '---', '---', '---', 'B-3', '---', '---', '---', '---', '---'];
+      trackerChannelsData.ch3 = ['C-3', '---', 'C-3', '---', 'G-3', '---', 'G-3', '---', 'A-3', '---', 'F-3', '---', 'G-3', '---', 'C-3', '---', 'C-3', '---', 'C-3', '---', 'G-3', '---', 'G-3', '---', 'G-3', '---', 'G-3', '---', 'C-3', '---', '---', '---'];
+      trackerChannelsData.ch4 = ['C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---', 'C-3', '---', '---', '---'];
+      renderTrackerGrid();
+      appendLog('info', '[音轨] 已载入经典芯片音乐示例旋律');
+    });
+
+    btnTrkClear?.addEventListener('click', () => {
+      const curCh = trkChannelSelect.value;
+      trackerChannelsData[curCh] = Array(TRACK_STEPS).fill('---');
+      renderTrackerGrid();
+      appendLog('info', `[音轨] 已清空 ${curCh} 声道`);
+    });
+
+    btnTrkSave?.addEventListener('click', async () => {
+      const name = (trkNameInput?.value?.trim() || 'bgm_main').replace(/\.vnesbgm\.json$/i, '');
+      const bpm = parseInt(trkBpmInput?.value || '130', 10);
+      // 存成 card-sdk.d.ts 约定的 ChipTrackData：channels 是数组，每个声道带波形，音符带步号和音名
+      const CHANNEL_WAVES = { ch1: 'square', ch2: 'square', ch3: 'triangle', ch4: 'noise' };
+      const trackData = {
+        version: 1,
+        name,
+        bpm,
+        stepsPerBeat: 4,
+        totalSteps: TRACK_STEPS,
+        loopStartStep: 0,
+        loopEndStep: TRACK_STEPS,
+        channels: ['ch1', 'ch2', 'ch3', 'ch4'].map((ch) => ({
+          name: ch,
+          wave: CHANNEL_WAVES[ch],
+          notes: trackerChannelsData[ch]
+            .map((note, step) => (note && note !== '---' ? { step, dur: 1, note } : null))
+            .filter(Boolean),
+        })),
+      };
+      try {
+        await bridge?.workbench?.writeFile(`assets/audio/${name}.vnesbgm.json`, JSON.stringify(trackData, null, 2));
+        await refreshTree();
+        appendLog('info', `[音轨] 已成功保存音轨到卡带: assets/audio/${name}.vnesbgm.json`);
+      } catch (err) {
+        appendLog('error', `保存音轨失败: ${err?.message || err}`);
+      }
+    });
+  </script>
+</body>
+</html>

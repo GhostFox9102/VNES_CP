@@ -1,0 +1,12 @@
+{
+  "id": "com.vnescp.demo.neondodge",
+  "name": "霓虹避弹 (Neon Dodge)",
+  "version": "1.0.0",
+  "author": "VNES_CP",
+  "license": "MIT",
+  "sdkVersion": "1.0",
+  "resolution": { "width": 640, "height": 360 },
+  "orientation": "landscape",
+  "virtualPad": "dpad_ab",
+  "entry": "game.ts"
+}

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>VNES_CP — Virtual NES &amp; Cards Player</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @font-face {
+      font-family: 'VNESPixel';
+      src: url('./assets/fonts/fusion-pixel-12px.woff2') format('woff2');
+      font-display: swap;
+    }
+    html, body {
+      width: 100%; height: 100%;
+      background: #0d0e12; color: #e5e7eb;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden; touch-action: none;
+    }
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 44px;
+      padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+      background: rgba(18, 20, 28, 0.88); backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08); z-index: 60;
+    }
+    .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.5px; color: #38bdf8; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    button, .btn-label {
+      background: #1f2937; color: #f3f4f6; border: 1px solid rgba(255,255,255,0.14);
+      padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+    }
+    button:hover, .btn-label:hover { background: #374151; }
+    .btn-accent { background: #0284c7; border-color: #38bdf8; }
+    .btn-accent:hover { background: #0369a1; }
+    #stage {
+      position: fixed; inset: 44px 0 0 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #game-canvas { width: min(100%, calc((100vh - 44px) * 16 / 9)); aspect-ratio: 16 / 9; max-height: 100%; display: block; }
+    #drop-hint {
+      position: absolute; pointer-events: none; text-align: center;
+      color: #9ca3af; font-size: 14px; line-height: 1.8; padding: 0 16px;
+    }
+    input[type="file"] { display: none; }
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box {
+      background: #181a20; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 16px; width: min(560px, 92vw);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-box textarea {
+      width: 100%; height: 240px; background: #0d0e12; color: #e5e7eb;
+      border: 1px solid #374151; border-radius: 6px; padding: 10px;
+      font-family: ui-monospace, monospace; font-size: 12px; resize: vertical;
+    }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+    .error-text {
+      background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.4);
+      color: #fda4af; padding: 10px; border-radius: 6px; font-size: 13px;
+      white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">VNES_CP <span id="game-title" style="color:#9ca3af;font-weight:400;margin-left:8px;">未插入卡带</span><span id="extra-badge" style="color:#4ade80;font-size:12px;margin-left:6px;"></span></div>
+    <div class="actions">
+      <button id="btn-dev" class="btn-accent">粘贴代码试玩</button>
+      <label class="btn-label">
+        插入卡带 (.card)
+        <input id="card-input" type="file" accept=".card,.extracard,.zip,.extracard.zip" multiple />
+      </label>
+      <button id="btn-eject" disabled>弹出</button>
+      <button id="btn-fullscreen">全屏</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game-canvas"></canvas>
+    <div id="drop-hint">
+      <div>将 <b>.card</b> 游戏卡带拖入此处，或点击右上角「插入卡带」</div>
+      <div style="font-size:12px;opacity:0.75;">也可点击「粘贴代码试玩」，把 AI 写的 game.js 贴进去立刻开玩</div>
+    </div>
+  </main>
+
+  <!-- 开发者模式：直接粘贴 AI 代码试玩 -->
+  <div id="dev-modal" class="modal-mask">
+    <div class="modal-box">
+      <div style="font-weight:600;font-size:14px;">粘贴 AI 生成的 game.js 代码（免打包直接试玩）</div>
+      <textarea id="dev-code" placeholder="把 AI 生成的 game.js 代码完整粘贴到这里..."></textarea>
+      <div class="modal-footer">
+        <button id="btn-dev-cancel">取消</button>
+        <button id="btn-dev-run" class="btn-accent">立即运行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 友好报错弹窗 -->
+  <div id="err-modal" class="modal-mask">
+    <div class="modal-box">
+      <div style="font-weight:600;font-size:14px;color:#fb7185;">卡带运行遇到问题</div>
+      <div id="err-msg" class="error-text"></div>
+      <div class="modal-footer">
+        <button id="btn-err-copy" class="btn-accent">复制报错发给 AI</button>
+        <button id="btn-err-close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { zipSync, strToU8 } from 'fflate';
+    import { MountCancelledError, VnesConsolePlayer } from './src/vnes-player.ts';
+
+    const canvas = document.getElementById('game-canvas');
+    const titleEl = document.getElementById('game-title');
+    const extraBadge = document.getElementById('extra-badge');
+    const dropHint = document.getElementById('drop-hint');
+    const fileInput = document.getElementById('card-input');
+    const btnEject = document.getElementById('btn-eject');
+    const btnFull = document.getElementById('btn-fullscreen');
+    const devModal = document.getElementById('dev-modal');
+    const devCodeEl = document.getElementById('dev-code');
+    const errModal = document.getElementById('err-modal');
+    const errMsgEl = document.getElementById('err-msg');
+
+    const player = new VnesConsolePlayer(canvas);
+    // 卡带在 onUpdate/onRender 里抛出的异常也要让玩家看见，否则游戏卡住了却没有任何提示
+    player.setErrorHandler(showError);
+    let currentCardBuf = null;
+    let currentExtraBufs = [];
+    let lastErrorText = '';
+
+    function showError(err) {
+      lastErrorText = err instanceof Error ? `${err.message}\n${err.stack || ''}` : String(err);
+      errMsgEl.textContent = lastErrorText;
+      errModal.classList.add('open');
+    }
+
+    async function mountBuffer(buf, extras = []) {
+      try {
+        const manifest = await player.mount(buf, extras);
+        titleEl.textContent = `${manifest.name} (v${manifest.version})`;
+        const extraCount = player.mountedExtras.length;
+        extraBadge.textContent = extraCount > 0 ? `(+${extraCount} 扩展包)` : '';
+        dropHint.style.display = 'none';
+        btnEject.disabled = false;
+      } catch (err) {
+        if (err instanceof MountCancelledError) return; // 加载途中换卡或弹出，不算错误
+        showError(err);
+      }
+    }
+
+    async function handleFiles(files) {
+      if (!files || files.length === 0) return;
+      const fileArr = Array.from(files);
+      const isExtraCard = f => /\.extracard(\.zip)?$/i.test(f.name);
+      const cardFile = fileArr.find(f => !isExtraCard(f) && /\.(card|zip)$/i.test(f.name));
+      const extraFiles = fileArr.filter(isExtraCard);
+      if (!cardFile && !currentCardBuf && extraFiles.length > 0) {
+        showError('请先插入基础 .card 卡带，或将 .card 与 .extracard 一起拖入！');
+        return;
+      }
+      if (cardFile) {
+        currentCardBuf = await cardFile.arrayBuffer();
+        if (extraFiles.length === 0) {
+          currentExtraBufs = [];
+        }
+      }
+      if (extraFiles.length > 0) {
+        if (cardFile) currentExtraBufs = [];
+        for (const ef of extraFiles) {
+          currentExtraBufs.push(new Uint8Array(await ef.arrayBuffer()));
+        }
+      }
+      if (currentCardBuf) {
+        await mountBuffer(currentCardBuf, currentExtraBufs);
+      }
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const files = e.target.files;
+      if (files && files.length) void handleFiles(files);
+      fileInput.value = '';
+    });
+
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const files = e.dataTransfer?.files;
+      if (files && files.length) void handleFiles(files);
+    });
+
+    btnEject.addEventListener('click', () => {
+      player.eject();
+      titleEl.textContent = '未插入卡带';
+      currentCardBuf = null;
+      currentExtraBufs = [];
+      extraBadge.textContent = '';
+      dropHint.style.display = 'block';
+      btnEject.disabled = true;
+    });
+
+    btnFull.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        void document.documentElement.requestFullscreen?.();
+      } else {
+        void document.exitFullscreen?.();
+      }
+    });
+
+    document.getElementById('btn-dev').addEventListener('click', () => devModal.classList.add('open'));
+    document.getElementById('btn-dev-cancel').addEventListener('click', () => devModal.classList.remove('open'));
+    document.getElementById('btn-dev-run').addEventListener('click', () => {
+      const code = devCodeEl.value.trim();
+      if (!code) return;
+      devModal.classList.remove('open');
+      const virtualManifest = JSON.stringify({
+        id: 'com.vnescp.dev.scratch',
+        name: 'AI 试玩卡带',
+        version: '0.1.0',
+        sdkVersion: '1.0',
+        author: 'dev-scratch',
+        license: 'MIT',
+        resolution: { width: 640, height: 360 },
+        orientation: 'landscape',
+        virtualPad: 'dpad_ab',
+        entry: 'game.js',
+      });
+      currentCardBuf = null;
+      currentExtraBufs = [];
+      extraBadge.textContent = '';
+      const zipBuf = zipSync({
+        'manifest.json': strToU8(virtualManifest),
+        'game.js': strToU8(code),
+      });
+      void mountBuffer(zipBuf);
+    });
+
+    document.getElementById('btn-err-close').addEventListener('click', () => errModal.classList.remove('open'));
+    document.getElementById('btn-err-copy').addEventListener('click', async () => {
+      const prompt = `我在 VNES_CP 运行卡带时遇到以下报错，请帮我检查并修复：\n\n${lastErrorText}`;
+      await navigator.clipboard?.writeText(prompt);
+      alert('已复制报错与修复指令，可以直接粘贴发给 AI！');
+    });
+  </script>
+</body>
+</html>
